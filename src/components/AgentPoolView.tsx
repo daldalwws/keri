@@ -4,14 +4,9 @@ import React, { useState } from "react";
 import { Meeting } from "@/lib/types";
 import { PlatformBadge, formatSeconds, getInitials } from "./MeetingWorkspace";
 import {
-  Radio,
-  Users,
   CheckCircle2,
   ArrowRight,
   Loader2,
-  Cloud,
-  Video,
-  Plus,
 } from "lucide-react";
 
 interface AgentPoolViewProps {
@@ -223,105 +218,88 @@ export default function AgentPoolView({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-7 space-y-7">
-      {/* МЯГКИЙ ОВАЛЬНЫЙ БЛОК ПОДКЛЮЧЕНИЯ К ВСТРЕЧЕ */}
-      <div className="p-7 rounded-[32px] bg-[#FDFBF7] border border-[#E6DFD3] shadow-2xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-[#231F1D] tracking-tight">
-              Подключить запись встречи
-            </h2>
-            <p className="text-xs text-[#6E655A] mt-0.5">
-              Вставьте ссылку на Google Meet, Zoom или Teams. Поддерживается
-              одновременная запись нескольких звонков без дублирования.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSimulate4Parallel}
-              disabled={simulatingParallel}
-              className="px-4 py-2 rounded-full text-xs font-medium bg-[#F3EDE2] text-[#423B36] hover:bg-[#E6DEC8] transition cursor-pointer"
-            >
-              Проверить 4 звонка параллельно
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSimulateDuplicateTest}
-              disabled={simulatingParallel}
-              className="px-4 py-2 rounded-full text-xs font-medium bg-[#EBF3EE] text-[#355947] hover:bg-[#DCEBE2] transition cursor-pointer"
-            >
-              Проверить защиту от дублей (2 человека → 1 звонок)
-            </button>
-          </div>
+    <div className="flex-1 overflow-y-auto">
+     <div className="max-w-[728px] mx-auto px-6 py-12 space-y-14">
+      {/* Подключение к встрече */}
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-[42px] leading-[1.08] font-medium text-ink">
+            Подключить запись встречи
+          </h2>
+          <p className="text-base text-muted mt-3 max-w-xl">
+            Вставьте ссылку на Google Meet, Zoom или Teams — бот зайдёт сам.
+            Если коллега пришлёт ту же ссылку, второй бот не появится.
+          </p>
         </div>
 
         {bannerAlert && (
-          <div className="px-5 py-3.5 rounded-full bg-[#F5EFE6] border border-[#E2D8C7] text-xs text-[#38322E] flex items-center justify-between gap-3">
+          <div className="px-5 py-3.5 rounded-md bg-accent-wash text-xs text-ink flex items-center justify-between gap-3">
             <span>{bannerAlert.text}</span>
             <button
               onClick={() => setBannerAlert(null)}
-              className="text-xs text-[#C86D51] font-medium hover:underline shrink-0 cursor-pointer"
+              className="text-xs text-accent-strong font-medium hover:underline shrink-0 cursor-pointer"
             >
               Закрыть
             </button>
           </div>
         )}
 
-        <form
-          onSubmit={handleQuickDispatch}
-          className="grid grid-cols-1 md:grid-cols-12 gap-3"
-        >
-          <div className="md:col-span-3">
+        <form onSubmit={handleQuickDispatch} className="space-y-5">
+          <input
+            type="url"
+            required
+            placeholder="https://meet.google.com/…"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            className="w-full bg-transparent border-0 border-b border-line-strong focus:border-ink focus:outline-none text-ink placeholder:text-faint transition py-3 text-xl font-serif"
+          />
+          <div className="flex flex-wrap items-end gap-5">
             <input
               type="text"
-              placeholder="Ваше имя (напр. Алексей)"
+              placeholder="Ваше имя"
               value={requesterInput}
               onChange={(e) => setRequesterInput(e.target.value)}
-              className="w-full px-5 py-3 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51] text-[#231F1D]"
+              className="w-full bg-transparent border-0 border-b border-line-strong focus:border-ink focus:outline-none text-ink placeholder:text-faint transition flex-1 min-w-40 py-2 text-sm"
             />
-          </div>
-
-          <div className="md:col-span-4">
-            <input
-              type="url"
-              required
-              placeholder="Ссылка на встречу (Meet, Zoom, Teams)..."
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              className="w-full px-5 py-3 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51] text-[#231F1D]"
-            />
-          </div>
-
-          <div className="md:col-span-3">
             <input
               type="text"
-              placeholder="Название встречи..."
+              placeholder="Название встречи"
               value={titleInput}
               onChange={(e) => setTitleInput(e.target.value)}
-              className="w-full px-5 py-3 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51] text-[#231F1D]"
+              className="w-full bg-transparent border-0 border-b border-line-strong focus:border-ink focus:outline-none text-ink placeholder:text-faint transition flex-[2] min-w-48 py-2 text-sm"
             />
-          </div>
-
-          <div className="md:col-span-2">
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-5 rounded-full text-xs font-medium bg-[#C86D51] hover:bg-[#B45C40] text-white transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-full text-sm bg-ink-strong hover:bg-black text-white transition cursor-pointer disabled:opacity-60"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <>
-                  <Plus className="w-4 h-4" />
-                  Подключить
-                </>
+                "Подключить бота"
               )}
             </button>
           </div>
         </form>
+
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-faint">
+          <button
+            type="button"
+            onClick={handleSimulate4Parallel}
+            disabled={simulatingParallel}
+            className="underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink transition cursor-pointer"
+          >
+            Проверить 4 звонка параллельно
+          </button>
+          <button
+            type="button"
+            onClick={handleSimulateDuplicateTest}
+            disabled={simulatingParallel}
+            className="underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink transition cursor-pointer"
+          >
+            Проверить защиту от дублей
+          </button>
+        </div>
       </div>
 
       {/* СЕКЦИЯ 1: ИДУЩИЕ ПРЯМО СЕЙЧАС ПАРАЛЛЕЛЬНЫЕ ЗАПИСИ */}
@@ -329,8 +307,8 @@ export default function AgentPoolView({
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#C86D51] animate-pulse" />
-              <h3 className="text-base font-semibold text-[#231F1D]">
+              <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
+              <h3 className="text-2xl text-ink">
                 Идут прямо сейчас ({activeMeetings.length})
               </h3>
             </div>
@@ -338,176 +316,143 @@ export default function AgentPoolView({
             {activeMeetings.length > 1 && (
               <button
                 onClick={handleCompleteAllActive}
-                className="px-5 py-2 rounded-full text-xs font-medium bg-[#231F1D] text-[#FDFBF7] hover:bg-[#38322E] transition cursor-pointer"
+                className="px-4 py-2 rounded-full text-sm border border-ink text-ink hover:bg-ink hover:text-paper transition cursor-pointer"
               >
                 Завершить все записи ({activeMeetings.length})
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {activeMeetings.map((m) => (
-              <div
-                key={m.id}
-                className="p-6 rounded-[30px] bg-[#FDFBF7] border border-[#E2D8C7] shadow-2xs flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-[#F3EDE2] text-[#423B36]">
-                        Поток #{m.workerSlot || 1}
+          <div className="border-t border-line">
+            {activeMeetings.map((m) => {
+              const people = m.requesters || [{ name: "Сотрудник", requestedAt: m.date }];
+              return (
+                <article
+                  key={m.id}
+                  className="py-5 border-b border-line flex flex-wrap items-center gap-x-6 gap-y-3 animate-rise"
+                >
+                  <div className="flex-1 min-w-64 space-y-1.5">
+                    <div className="flex items-center gap-3 text-[13px] text-faint">
+                      <span className="inline-flex items-center gap-1.5 text-accent">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                        Запись идёт
                       </span>
                       <PlatformBadge platform={m.platform} />
+                      <span>Поток {m.workerSlot || 1}</span>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#F9EDE8] text-[#C86D51]">
-                      <Radio className="w-3.5 h-3.5 animate-pulse" />
-                      Запись идет
-                    </span>
+                    <h4 className="text-lg font-bold text-ink">{m.title}</h4>
+                    <p className="text-[13px] text-muted">
+                      {people.map((r) => r.name).join(", ")}
+                      {(m.deduplicationHits || 0) > 0 && (
+                        <span className="text-accent-strong">
+                          {" "}— повторных ссылок: {m.deduplicationHits}, второй бот не запущен
+                        </span>
+                      )}
+                    </p>
                   </div>
 
-                  <h4 className="text-base font-semibold text-[#231F1D]">
-                    {m.title}
-                  </h4>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs text-[#7A7065] flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5 text-[#C86D51]" />
-                      Подключены:
-                    </span>
-                    {(
-                      m.requesters || [
-                        { name: "Сотрудник", requestedAt: m.date },
-                      ]
-                    ).map((req, i) => (
-                      <span
-                        key={i}
-                        className="px-3 py-0.5 rounded-full text-xs bg-[#F5EFE6] text-[#423B36] border border-[#E6DFD3]"
-                      >
-                        {req.name}
-                      </span>
-                    ))}
-                    {(m.deduplicationHits || 0) > 0 && (
-                      <span className="px-3 py-0.5 rounded-full text-xs bg-[#EBF3EE] text-[#355947] font-medium">
-                        Без дублирования (+{m.deduplicationHits})
-                      </span>
-                    )}
+                  <div className="flex items-center gap-4">
+                    <button
+                      onClick={() => onOpenMeeting(m.id)}
+                      className="text-sm text-muted hover:text-ink transition cursor-pointer"
+                    >
+                      Открыть
+                    </button>
+                    <button
+                      onClick={() => handleCompleteSingle(m.id)}
+                      disabled={completingIds[m.id]}
+                      className="inline-flex items-center gap-2 h-9 px-4 rounded-full text-sm bg-ink-strong text-white hover:bg-black disabled:opacity-60 transition cursor-pointer"
+                    >
+                      {completingIds[m.id] ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Обрабатываем
+                        </>
+                      ) : (
+                        "Завершить запись"
+                      )}
+                    </button>
                   </div>
-                </div>
-
-                <div className="pt-3 border-t border-[#EAE3D5] flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => onOpenMeeting(m.id)}
-                    className="text-xs text-[#6E655A] hover:text-[#231F1D] cursor-pointer"
-                  >
-                    Открыть карточку →
-                  </button>
-
-                  <button
-                    onClick={() => handleCompleteSingle(m.id)}
-                    disabled={completingIds[m.id]}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] disabled:opacity-60 transition cursor-pointer"
-                  >
-                    {completingIds[m.id] ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        Обработка...
-                      </>
-                    ) : (
-                      <>Завершить и открыть разбор</>
-                    )}
-                  </button>
-                </div>
-              </div>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* СЕКЦИЯ 2: ПРОШЕДШИЕ ВСТРЕЧИ (КАРТОЧКИ С УЧАСТНИКАМИ, ТАЙМКОДАМИ И ЗАДАЧАМИ) */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-semibold text-[#231F1D]">
-              Прошедшие встречи ({completedMeetings.length})
-            </h3>
-            <p className="text-xs text-[#6E655A]">
-              Нажмите на встречу, чтобы посмотреть транскрибацию по именам
-              участников и перейти в нужный момент видео
-            </p>
-          </div>
+      {/* Лента прошедших встреч — как лента статей Medium: без карточек, разделители-волоски */}
+      <section>
+        <div className="flex items-baseline justify-between gap-4 pb-4 border-b border-line">
+          <h3 className="text-2xl text-ink">Прошедшие встречи</h3>
+          <span className="text-sm text-faint tabular-nums">
+            {completedMeetings.length}
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5">
-          {completedMeetings.map((m) => (
-            <div
+        {completedMeetings.length === 0 && (
+          <p className="py-10 text-sm text-muted">
+            Здесь появятся записи после первой встречи. Вставьте ссылку выше —
+            бот зайдёт сам.
+          </p>
+        )}
+
+        {completedMeetings.map((m) => {
+          const speakers = m.speakers || [];
+          return (
+            <article
               key={m.id}
               onClick={() => onOpenMeeting(m.id)}
-              className="p-6 rounded-[30px] bg-[#FDFBF7] border border-[#E6DFD3] hover:border-[#C86D51] transition cursor-pointer flex flex-wrap items-center justify-between gap-4 shadow-2xs"
+              className="group py-7 border-b border-line cursor-pointer"
             >
-              <div className="space-y-2 max-w-2xl">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <PlatformBadge platform={m.platform} />
-                  <span className="text-xs text-[#7A7065]">
-                    {new Date(m.date).toLocaleString("ru-RU", {
-                      day: "numeric",
-                      month: "long",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                  {m.duration > 0 && (
-                    <span className="px-2.5 py-0.5 rounded-full text-xs bg-[#F3EDE2] text-[#5C5349] font-mono">
-                      {formatSeconds(m.duration)}
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-[#F6F1E7] text-[#6E655A]">
-                    <Cloud className="w-3 h-3 text-[#C86D51]" />
-                    Google Drive (автоочистка 30 дн.)
-                  </span>
-                </div>
-
-                <h4 className="text-base font-semibold text-[#231F1D]">
-                  {m.title}
-                </h4>
-
-                <p className="text-xs text-[#5C5349] line-clamp-2 leading-relaxed">
-                  {m.summary?.overview}
-                </p>
-
-                {/* Овальные пилюли распознанных участников встречи */}
-                <div className="flex items-center gap-2 flex-wrap pt-1">
-                  {(m.speakers || []).map((spk) => (
+              <div className="flex items-center gap-2 text-[13px] text-ink">
+                <span className="flex -space-x-1.5">
+                  {speakers.slice(0, 3).map((spk) => (
                     <span
                       key={spk.id}
-                      className="inline-flex items-center gap-1.5 pl-1 pr-3 py-0.5 rounded-full text-xs bg-[#F5EFE6] text-[#38322E] border border-[#E6DFD3]"
+                      className="w-5 h-5 rounded-full ring-2 ring-paper text-[9px] font-semibold text-white flex items-center justify-center"
+                      style={{ backgroundColor: spk.color }}
                     >
-                      <span
-                        className="w-5 h-5 rounded-full text-[10px] font-semibold text-white flex items-center justify-center"
-                        style={{ backgroundColor: spk.color }}
-                      >
-                        {getInitials(spk.name)}
-                      </span>
-                      {spk.name}
+                      {getInitials(spk.name)}
                     </span>
                   ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs bg-[#F3EDE2] text-[#423B36] font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#4A6B5D]" />
-                  {m.actionItems?.length || 0} задач
                 </span>
-
-                <span className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-medium bg-[#231F1D] text-[#FDFBF7] hover:bg-[#C86D51] transition">
-                  Смотреть видео и транскрипт
-                  <ArrowRight className="w-3.5 h-3.5" />
+                <span className="truncate">
+                  {speakers.slice(0, 2).map((s) => s.name).join(", ")}
+                  {speakers.length > 2 && (
+                    <span className="text-muted"> и ещё {speakers.length - 2}</span>
+                  )}
                 </span>
               </div>
-            </div>
-          ))}
-        </div>
-      </div>
+
+              <h4 className="mt-3 text-[22px] leading-[1.25] font-bold text-ink group-hover:text-ink-strong">
+                {m.title}
+              </h4>
+              <p className="mt-2 text-[15px] leading-relaxed text-muted line-clamp-2 max-w-2xl">
+                {m.summary?.overview}
+              </p>
+
+              <div className="mt-4 flex items-center gap-4 text-[13px] text-faint">
+                <PlatformBadge platform={m.platform} />
+                <time dateTime={m.date}>
+                  {new Date(m.date).toLocaleDateString("ru-RU", {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </time>
+                {m.duration > 0 && (
+                  <span className="tabular-nums">{formatSeconds(m.duration)}</span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {m.actionItems?.length || 0}
+                </span>
+                <ArrowRight className="ml-auto w-4 h-4 text-ink opacity-0 -translate-x-1 transition group-hover:opacity-100 group-hover:translate-x-0" />
+              </div>
+            </article>
+          );
+        })}
+      </section>
+     </div>
     </div>
   );
 }
