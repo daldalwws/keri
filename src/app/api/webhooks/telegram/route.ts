@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleIncomingTelegramUpdate } from "@/lib/telegram-poller";
 import { db } from "@/lib/db";
+import { TG_API } from "@/lib/storage";
 
 /**
  * Вебхук для работы Telegram-бота 24/7 в бесплатном облаке (Vercel / Render / Cloudflare)
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
 
   const webhookUrl = `${publicUrl.replace(/\/$/, "")}/api/webhooks/telegram`;
   const res = await fetch(
-    `https://api.telegram.org/bot${token}/setWebhook?url=${encodeURIComponent(
+    `${TG_API}/bot${token}/setWebhook?url=${encodeURIComponent(
       webhookUrl
     )}`
   );

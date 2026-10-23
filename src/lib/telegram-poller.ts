@@ -8,15 +8,20 @@ import {
   toCanonicalMeetingUrl,
   assignParallelWorkerSlot,
   withRoomDeduplicationLock,
-  checkRecallBotStatus,
+  checkAttendeeBot,
+  fetchAttendeeResults,
+  requestBotLeave,
 } from "./bot-service";
 import {
   computeExpirationDate,
   sendMeetingToTelegramChannel,
+  telegramMessageLink,
+  TG_API,
 } from "./storage";
 import {
   transcribeMedia,
   generateSummaryAndActionItems,
+  mapAttendeeTranscript,
 } from "./ai-pipeline";
 import { Meeting } from "./types";
 
@@ -51,7 +56,7 @@ async function sendTelegramReply(
   replyMarkup?: any
 ) {
   try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    await fetch(`${TG_API}/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -67,93 +72,108 @@ async function sendTelegramReply(
   }
 }
 
+const completingMeetings = new Set<string>();
+
 /**
- * Завершает активную запись встречи, запускает транскрибацию Deepgram + сбор задач
- * и отправляет готовое видео + конспект в Telegram-чат!
+ * Пользователь нажал «Завершить»: просим бота Attendee выйти.
+ * Запись, транскрипт и отправку в Telegram доделает фоновый опрос, когда бот дойдёт до ended.
+ */
+export async function finishMeetingRecording(meetingId: string) {
+  const meeting = db.getMeetingById(meetingId);
+  if (!meeting?.botId || meeting.status === "completed") return meeting;
+  await requestBotLeave(meeting.botId, db.getSettings());
+  return db.updateMeeting(meetingId, {
+    status: "processing",
+    statusMessage: "Бот выходит из звонка, запись обрабатывается. Видео и конспект придут в Telegram.",
+  });
+}
+
+/**
+ * Бот Attendee закончил (state=ended): забираем транскрипт с реальными именами,
+ * собираем конспект и задачи, отправляем видео + конспект в Telegram-канал.
  */
 export async function completeMeetingAndSendToTelegram(
   meetingId: string
 ): Promise<Meeting | undefined> {
   const meeting = db.getMeetingById(meetingId);
-  if (!meeting || meeting.status === "completed") return meeting;
+  if (!meeting?.botId || meeting.status === "completed") return meeting;
+  if (completingMeetings.has(meetingId)) return meeting;
+  completingMeetings.add(meetingId);
 
-  const settings = db.getSettings();
-  db.updateMeeting(meetingId, {
-    status: "processing",
-    statusMessage: "Транскрибируем запись и собираем задачи...",
-  });
+  try {
+    const settings = db.getSettings();
+    db.updateMeeting(meetingId, {
+      status: "processing",
+      statusMessage: "Собираем транскрипт, конспект и задачи...",
+    });
 
-  const botStatus = await checkRecallBotStatus(
-    meeting.botId || "cloud-bot",
-    settings,
-    true
-  );
-
-  const cloudVideoUrl =
-    botStatus.videoUrl ||
-    "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-
-  const requesterNames = (meeting.requesters || []).map((r) => r.name);
-  const knownParticipants = Array.from(
-    new Set([...requesterNames, ...(botStatus.participants || [])])
-  );
-
-  const { speakers, transcript, duration } = await transcribeMedia(
-    {
-      mediaUrl: cloudVideoUrl,
-      meetingTitle: meeting.title,
-      knownParticipants,
-    },
-    settings
-  );
-
-  const { summary, actionItems, updatedSpeakers } =
-    await generateSummaryAndActionItems(
-      meeting.id,
-      meeting.title,
-      speakers,
-      transcript,
-      settings
+    const { recordingUrl, recordingStartMs, transcript: utterances } =
+      await fetchAttendeeResults(meeting.botId, settings);
+    const { speakers, transcript, duration } = mapAttendeeTranscript(
+      utterances,
+      recordingStartMs
     );
 
-  let updated = db.updateMeeting(meetingId, {
-    status: "completed",
-    statusMessage:
-      "Запись завершена, участники распознаны. Видео и конспект отправлены в Telegram.",
-    mediaUrl: cloudVideoUrl,
-    mediaType: "video",
-    storageProvider: "telegram_cloud",
-    cloudSizeBytes: 85400000,
-    localDiskBytes: 0,
-    videoExpiresAt: computeExpirationDate(settings.retentionDays || 30),
-    videoCleanedUp: false,
-    duration,
-    speakers: updatedSpeakers || speakers,
-    transcript,
-    summary,
-    actionItems,
-    chatHistory: [
-      {
-        id: `msg-${Date.now()}`,
-        role: "assistant",
-        content: `Запись встречи «${meeting.title}» завершена. Имена участников проставлены автоматически.`,
-        createdAt: new Date().toISOString(),
-      },
-    ],
-  });
+    const { summary, actionItems, updatedSpeakers } =
+      await generateSummaryAndActionItems(
+        meeting.id,
+        meeting.title,
+        speakers,
+        transcript,
+        settings
+      );
 
-  if (updated && settings.telegramBotToken) {
-    const tgResult = await sendMeetingToTelegramChannel(updated, settings);
-    if (tgResult.ok) {
-      updated = db.updateMeeting(meetingId, {
-        cloudFileId: tgResult.messageId,
-        mediaUrl: tgResult.telegramVideoUrl || updated.mediaUrl,
-        storageProvider: "telegram_cloud",
-      });
+    let updated = db.updateMeeting(meetingId, {
+      status: "completed",
+      statusMessage: recordingUrl
+        ? "Запись завершена. Видео и конспект отправлены в Telegram."
+        : "Встреча завершена, но видеозаписи нет — сохранён только транскрипт.",
+      mediaType: recordingUrl ? "video" : "none",
+      storageProvider: "telegram_cloud",
+      localDiskBytes: 0,
+      videoExpiresAt: computeExpirationDate(settings.retentionDays || 30),
+      videoCleanedUp: false,
+      duration,
+      speakers: updatedSpeakers || speakers,
+      transcript,
+      summary,
+      actionItems,
+      chatHistory: [
+        {
+          id: `msg-${Date.now()}`,
+          role: "assistant",
+          content: `Запись встречи «${meeting.title}» завершена. Имена участников взяты из самой встречи.`,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    if (updated && settings.telegramBotToken) {
+      const tgResult = await sendMeetingToTelegramChannel(
+        updated,
+        settings,
+        recordingUrl
+      );
+      if (tgResult.ok) {
+        updated = db.updateMeeting(meetingId, {
+          cloudFileId: tgResult.messageId,
+          mediaUrl: tgResult.messageLink,
+        });
+      } else {
+        console.error("Telegram upload failed:", tgResult.error);
+      }
     }
-  }
 
-  return updated;
+    return updated;
+  } catch (err: any) {
+    console.error("Meeting completion failed:", err);
+    return db.updateMeeting(meetingId, {
+      status: "failed",
+      statusMessage: `Не удалось обработать запись: ${err?.message || err}`,
+    });
+  } finally {
+    completingMeetings.delete(meetingId);
+  }
 }
 
 /**
@@ -200,7 +220,7 @@ export async function handleIncomingTelegramUpdate(update: any) {
     if (data.startsWith("finish:") && chatId) {
       const meetingId = data.replace("finish:", "");
       await fetch(
-        `https://api.telegram.org/bot${token}/answerCallbackQuery`,
+        `${TG_API}/bot${token}/answerCallbackQuery`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -211,13 +231,20 @@ export async function handleIncomingTelegramUpdate(update: any) {
         }
       ).catch(() => {});
 
-      await sendTelegramReply(
-        token,
-        chatId,
-        "⏳ <b>Завершаем запись звонка, распознаем участников и собираем задачи...</b>\nЧерез несколько секунд пришлю готовое видео и конспект сюда в чат."
-      );
-
-      await completeMeetingAndSendToTelegram(meetingId);
+      try {
+        await finishMeetingRecording(meetingId);
+        await sendTelegramReply(
+          token,
+          chatId,
+          "⏳ <b>Бот выходит из звонка.</b>\nКогда запись обработается, видео и конспект придут в канал."
+        );
+      } catch (err: any) {
+        await sendTelegramReply(
+          token,
+          chatId,
+          `⚠️ Не удалось остановить бота: ${err?.message || err}`
+        );
+      }
     }
     return;
   }
@@ -252,14 +279,11 @@ export async function handleIncomingTelegramUpdate(update: any) {
     msg.chat?.title ||
     "Telegram";
 
-  // Если канал еще не настроен, сохраняем текущий чат
-  if (!settings.telegramChatId || settings.telegramChatId === "-4444844863") {
+  // Если канал еще не настроен, сохраняем текущий чат как хранилище
+  if (!settings.telegramChatId) {
     db.updateSettings({
       storageProvider: "telegram_cloud",
-      telegramChatId:
-        msg.chat.type === "channel" || msg.chat.type === "supergroup"
-          ? chatId
-          : "-1004444844863",
+      telegramChatId: chatId,
     });
   }
 
@@ -292,30 +316,6 @@ export async function handleIncomingTelegramUpdate(update: any) {
         const existingActive = db.findActiveMeetingByRoomKey(roomKey);
 
         if (existingActive) {
-          // Если старая сессия была демо, апгрейдим до реального Recall бота
-          if (
-            existingActive.botId?.startsWith("cloud-bot-") &&
-            settings.recallApiKey
-          ) {
-            const liveBot = await dispatchMeetingBot(
-              canonicalUrl,
-              settings.botName,
-              existingActive.workerSlot || 1,
-              settings
-            );
-            const upgraded = db.updateMeeting(existingActive.id, {
-              meetingUrl: canonicalUrl,
-              normalizedRoomKey: roomKey,
-              botId: liveBot.botId,
-              status: liveBot.status,
-              statusMessage: liveBot.message,
-            });
-            return {
-              meeting: upgraded || existingActive,
-              deduplicated: false,
-            };
-          }
-
           const currentRequesters = existingActive.requesters || [];
           const alreadyAdded = currentRequesters.some(
             (r) => r.name.toLowerCase() === senderName.toLowerCase()
@@ -473,14 +473,21 @@ export async function handleIncomingTelegramUpdate(update: any) {
       );
 
       const fileRes = await fetch(
-        `https://api.telegram.org/bot${token}/getFile?file_id=${mediaObj.file_id}`
+        `${TG_API}/bot${token}/getFile?file_id=${mediaObj.file_id}`
       );
       if (!fileRes.ok) return;
       const fileData = await fileRes.json();
       const filePath = fileData?.result?.file_path;
       if (!filePath) return;
 
-      const tgFileUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
+      // Локальный Bot API (--local) отдаёт абсолютный путь на общем диске — читаем файл напрямую (до 2 ГБ).
+      // Облачный Bot API — URL с токеном: качаем сами, наружу (Deepgram, БД) токен не уходит.
+      // ponytail: файл целиком в памяти; при многогигабайтных файлах — стримить в Deepgram
+      const media = filePath.startsWith("/")
+        ? await fs.promises.readFile(filePath)
+        : Buffer.from(
+            await (await fetch(`${TG_API}/file/bot${token}/${filePath}`)).arrayBuffer()
+          );
       const meetingId = `mtg-${Date.now()}`;
       const title =
         text ||
@@ -492,7 +499,8 @@ export async function handleIncomingTelegramUpdate(update: any) {
 
       const { speakers, transcript, duration } = await transcribeMedia(
         {
-          mediaUrl: tgFileUrl,
+          buffer: media,
+          mimeType: mediaObj.mime_type || (msg.voice ? "audio/ogg" : "video/mp4"),
           meetingTitle: title,
           knownParticipants: [senderName],
         },
@@ -516,7 +524,7 @@ export async function handleIncomingTelegramUpdate(update: any) {
         platform: "upload",
         status: "completed",
         requesters: [{ name: senderName, requestedAt: new Date().toISOString() }],
-        mediaUrl: tgFileUrl,
+        mediaUrl: telegramMessageLink(chatId, String(msg.message_id)),
         cloudFileId: String(msg.message_id),
         mediaType: msg.video || msg.video_note ? "video" : "audio",
         storageProvider: "telegram_cloud",
@@ -552,36 +560,49 @@ export async function handleIncomingTelegramUpdate(update: any) {
 }
 
 /**
- * Фоновая проверка активных ботов Recall.ai:
- * если встреча в Zoom/Meet завершилась сама (все вышли), бот автоматически
- * транскрибирует запись и присылает видео + конспект в Telegram!
+ * Фоновая проверка активных ботов Attendee:
+ * встреча закончилась сама (все вышли) или по кнопке — забираем запись и шлём в Telegram.
  */
-async function checkActiveRecallBotsAutomatically() {
+async function checkActiveBotsAutomatically() {
   const settings = db.getSettings();
-  if (!settings.recallApiKey) return;
+  if (!settings.attendeeApiUrl || !settings.attendeeApiKey) return;
 
   const activeMeetings = db
     .getMeetings()
     .filter(
       (m) =>
-        (m.status === "bot_joining" || m.status === "recording") &&
-        m.botId &&
-        !m.botId.startsWith("cloud-bot-")
+        (m.status === "bot_joining" ||
+          m.status === "recording" ||
+          m.status === "processing") &&
+        m.botId
     );
 
   for (const m of activeMeetings) {
     try {
-      const st = await checkRecallBotStatus(m.botId!, settings, false);
-      if (st.status === "done" && st.videoUrl) {
-        await completeMeetingAndSendToTelegram(m.id);
-      } else if (st.latestCode === "in_call_recording" && m.status !== "recording") {
+      const st = await checkAttendeeBot(m.botId!, settings);
+      if (st.status === "done") {
+        // Не ждём: скачивание и загрузка видео может идти минутами, опрос Telegram не должен вставать
+        void completeMeetingAndSendToTelegram(m.id);
+      } else if (st.status === "failed") {
+        db.updateMeeting(m.id, {
+          status: "failed",
+          statusMessage: `Бот не смог записать встречу (Attendee: ${st.state}).`,
+        });
+        if (settings.telegramBotToken && settings.telegramChatId) {
+          await sendTelegramReply(
+            settings.telegramBotToken.trim(),
+            settings.telegramChatId,
+            `⚠️ <b>Бот не смог записать встречу «${m.title}»</b> (Attendee: ${st.state}).`
+          );
+        }
+      } else if (st.status === "recording" && m.status === "bot_joining") {
         db.updateMeeting(m.id, {
           status: "recording",
           statusMessage: `Поток #${m.workerSlot || 1}: Бот внутри встречи и ведет запись.`,
         });
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      console.error(`Attendee status check failed for ${m.id}:`, err);
     }
   }
 }
@@ -604,7 +625,7 @@ export function ensureTelegramPollerStarted() {
 
       if (token) {
         const res = await fetch(
-          `https://api.telegram.org/bot${token}/getUpdates?offset=${
+          `${TG_API}/bot${token}/getUpdates?offset=${
             lastUpdateId + 1
           }&timeout=1`,
           { cache: "no-store" }
@@ -624,7 +645,7 @@ export function ensureTelegramPollerStarted() {
 
       tickCount++;
       if (tickCount % 4 === 0) {
-        await checkActiveRecallBotsAutomatically();
+        await checkActiveBotsAutomatically();
       }
     } catch (err) {
       // ignore network hiccups

@@ -6,6 +6,7 @@ import {
   computeExpirationDate,
   sendMeetingToTelegramChannel,
   resolveTelegramChatId,
+  TG_API,
 } from "@/lib/storage";
 import {
   transcribeMedia,
@@ -206,7 +207,7 @@ export async function POST(req: NextRequest) {
           telegramChatId: resolved.chatId,
         });
         await fetch(
-          `https://api.telegram.org/bot${(
+          `${TG_API}/bot${(
             body.telegramBotToken || settings.telegramBotToken
           ).trim()}/sendMessage`,
           {
@@ -240,31 +241,6 @@ export async function POST(req: NextRequest) {
       const existingActive = db.findActiveMeetingByRoomKey(roomKey);
 
       if (existingActive) {
-        // Если старая сессия была создана в демо-режиме до ввода ключа Recall.ai, а теперь ключ есть — запускаем реального бота Recall.ai!
-        if (
-          existingActive.botId?.startsWith("cloud-bot-") &&
-          settings.recallApiKey
-        ) {
-          const liveBot = await dispatchMeetingBot(
-            canonicalUrl,
-            botName || settings.botName,
-            existingActive.workerSlot || 1,
-            settings
-          );
-          const upgraded = db.updateMeeting(existingActive.id, {
-            meetingUrl: canonicalUrl,
-            normalizedRoomKey: roomKey,
-            botId: liveBot.botId,
-            status: liveBot.status,
-            statusMessage: liveBot.message,
-          });
-          return {
-            meeting: upgraded || existingActive,
-            deduplicated: false,
-            message: liveBot.message,
-          };
-        }
-
         const currentRequesters = existingActive.requesters || [];
         const alreadyAdded = currentRequesters.some(
           (r) => r.name.toLowerCase() === cleanRequester.toLowerCase()

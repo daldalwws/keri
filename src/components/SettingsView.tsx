@@ -450,14 +450,29 @@ export default function SettingsView() {
 
           <div>
             <label className="block text-xs font-medium text-[#423B36] mb-1.5">
-              Recall.ai API Key (Для входа бота в Meet / Zoom / Teams)
+              Attendee API URL (свой сервер бота для Meet / Zoom / Teams)
+            </label>
+            <input
+              type="text"
+              placeholder="http://attendee-app:8000"
+              value={settings.attendeeApiUrl}
+              onChange={(e) =>
+                setSettings({ ...settings, attendeeApiUrl: e.target.value })
+              }
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+              Attendee API Key
             </label>
             <input
               type="password"
-              placeholder="Ключ Recall.ai..."
-              value={settings.recallApiKey}
+              placeholder="Ключ из Attendee → API Keys..."
+              value={settings.attendeeApiKey}
               onChange={(e) =>
-                setSettings({ ...settings, recallApiKey: e.target.value })
+                setSettings({ ...settings, attendeeApiKey: e.target.value })
               }
               className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
             />

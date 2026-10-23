@@ -19,7 +19,6 @@ export type StorageProviderType =
   | "cloudflare_r2"
   | "s3_custom"
   | "cloudinary"
-  | "recall_cloud"
   | "ephemeral_zero_disk";
 
 export interface Speaker {
@@ -160,8 +159,8 @@ export interface AppSettings {
   // Meeting Bot settings
   botName: string;
   maxParallelBots: number;
-  recallApiKey: string;
-  recallRegion: "us-west-2" | "us-east-1" | "eu-central-1";
+  attendeeApiUrl: string; // self-hosted Attendee, например http://attendee-app:8000
+  attendeeApiKey: string;
   autoJoinCalendarMeetings: boolean;
 
   // Transcription & Summary settings

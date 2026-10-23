@@ -1,14 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { checkRecallBotStatus } from "@/lib/bot-service";
-import {
-  computeExpirationDate,
-  sendMeetingToTelegramChannel,
-} from "@/lib/storage";
-import {
-  transcribeMedia,
-  generateSummaryAndActionItems,
-} from "@/lib/ai-pipeline";
+import { sendMeetingToTelegramChannel } from "@/lib/storage";
+import { finishMeetingRecording } from "@/lib/telegram-poller";
 
 export async function GET(
   _req: NextRequest,
@@ -36,79 +29,17 @@ export async function PATCH(
   const { action } = body;
   const settings = db.getSettings();
 
-  // 1. Завершение записи облачного бота, распознавание участников, отправка видео и конспекта в Telegram-канал
+  // 1. Остановка бота: он выходит из звонка, фоновый опрос дособерёт запись и отправит в Telegram
   if (action === "complete_bot_recording") {
-    const botStatus = await checkRecallBotStatus(
-      meeting.botId || "cloud-bot",
-      settings,
-      true
-    );
-    const cloudVideoUrl =
-      botStatus.videoUrl ||
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-
-    const requesterNames = (meeting.requesters || []).map((r) => r.name);
-    const knownParticipants = Array.from(
-      new Set([...requesterNames, ...(botStatus.participants || [])])
-    );
-
-    const { speakers, transcript, duration } = await transcribeMedia(
-      {
-        mediaUrl: cloudVideoUrl,
-        meetingTitle: meeting.title,
-        knownParticipants,
-      },
-      settings
-    );
-
-    const { summary, actionItems, updatedSpeakers } =
-      await generateSummaryAndActionItems(
-        meeting.id,
-        meeting.title,
-        speakers,
-        transcript,
-        settings
+    try {
+      const updated = await finishMeetingRecording(id);
+      return NextResponse.json({ meeting: updated });
+    } catch (err: any) {
+      return NextResponse.json(
+        { error: err?.message || "Не удалось остановить бота" },
+        { status: 502 }
       );
-
-    let updated = db.updateMeeting(id, {
-      status: "completed",
-      statusMessage:
-        "Запись завершена, участники распознаны. Данные сохранены в Telegram-канал / облако.",
-      mediaUrl: cloudVideoUrl,
-      mediaType: "video",
-      storageProvider: settings.storageProvider || "telegram_cloud",
-      cloudSizeBytes: 85400000,
-      localDiskBytes: 0,
-      videoExpiresAt: computeExpirationDate(settings.retentionDays || 30),
-      videoCleanedUp: false,
-      duration,
-      speakers: updatedSpeakers || speakers,
-      transcript,
-      summary,
-      actionItems,
-      chatHistory: [
-        {
-          id: `msg-${Date.now()}`,
-          role: "assistant",
-          content: `Запись встречи «${meeting.title}» завершена. Имена участников проставлены автоматически. Нажмите на любую фразу в транскрибации, чтобы перейти к этому моменту на видео.`,
-          createdAt: new Date().toISOString(),
-        },
-      ],
-    });
-
-    // Автоматически отправляем запись, конспект и задачи в Telegram-канал для бесплатного хранения!
-    if (updated && settings.telegramBotToken) {
-      const tgResult = await sendMeetingToTelegramChannel(updated, settings);
-      if (tgResult.ok) {
-        updated = db.updateMeeting(id, {
-          cloudFileId: tgResult.messageId,
-          mediaUrl: tgResult.telegramVideoUrl || updated.mediaUrl,
-          storageProvider: "telegram_cloud",
-        });
-      }
     }
-
-    return NextResponse.json({ meeting: updated });
   }
 
   // Ручная отправка встречи в Telegram-канал

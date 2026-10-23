@@ -5,7 +5,18 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import fs from "fs";
+import path from "path";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { AppSettings, Meeting, StorageProviderType } from "./types";
+
+// Адрес Bot API: облачный по умолчанию, в docker-compose — локальный сервер (лимит 2 ГБ)
+export const TG_API = (
+  process.env.TELEGRAM_API_BASE || "https://api.telegram.org"
+).replace(/\/+$/, "");
+// Папка, общая с контейнером telegram-bot-api (--local): туда кладём запись для file:// отправки
+const TG_SHARED_DIR = process.env.TELEGRAM_SHARED_DIR || "";
 
 export interface CloudUploadResult {
   mediaUrl?: string;
@@ -50,7 +61,7 @@ export async function resolveTelegramChatId(
   for (const cand of candidates) {
     try {
       const res = await fetch(
-        `https://api.telegram.org/bot${token}/getChat?chat_id=${encodeURIComponent(
+        `${TG_API}/bot${token}/getChat?chat_id=${encodeURIComponent(
           cand
         )}`
       );
@@ -82,12 +93,25 @@ export async function resolveTelegramChatId(
 }
 
 /**
- * Отправляет полную запись встречи (видео + конспект + список участников + задачи) в Telegram-канал для бесплатного хранения!
+ * Ссылка на сообщение в канале/супергруппе без токена бота.
+ * Для личных чатов публичной ссылки нет — возвращаем undefined.
+ */
+export function telegramMessageLink(chatId: string, messageId: string) {
+  return chatId.startsWith("-100") && messageId
+    ? `https://t.me/c/${chatId.slice(4)}/${messageId}`
+    : undefined;
+}
+
+/**
+ * Отправляет запись встречи (видео + конспект + участники + задачи) в Telegram-канал.
+ * videoUrl — откуда скачать запись (presigned-ссылка MinIO/S3, видна только изнутри сервера).
+ * С локальным Bot API (--local, TELEGRAM_SHARED_DIR) лимит 2 ГБ, с облачным — 50 МБ.
  */
 export async function sendMeetingToTelegramChannel(
   meeting: Meeting,
-  settings: AppSettings
-): Promise<{ ok: boolean; messageId?: string; telegramVideoUrl?: string; error?: string }> {
+  settings: AppSettings,
+  videoUrl?: string
+): Promise<{ ok: boolean; messageId?: string; messageLink?: string; error?: string }> {
   if (!settings.telegramBotToken) {
     return { ok: false, error: "Не указан токен Telegram-бота" };
   }
@@ -97,7 +121,6 @@ export async function sendMeetingToTelegramChannel(
     token,
     settings.telegramChatId || ""
   );
-
   if (!resolved.ok) {
     return { ok: false, error: resolved.error };
   }
@@ -116,108 +139,84 @@ export async function sendMeetingToTelegramChannel(
     `📝 <b>Выжимка:</b>\n${(meeting.summary?.overview || "").slice(0, 450)}\n\n` +
     `✅ <b>Задачи:</b>\n${tasksList.slice(0, 350)}`;
 
+  const done = (data: any) => {
+    const messageId = String(data?.result?.message_id || "");
+    return {
+      ok: true,
+      messageId,
+      messageLink: telegramMessageLink(targetChatId, messageId),
+    };
+  };
+
   try {
-    // 1. Если есть видео по ссылке — отправляем видео напрямую в Telegram-канал
-    if (meeting.mediaUrl && meeting.mediaUrl.startsWith("http")) {
-      const videoRes = await fetch(
-        `https://api.telegram.org/bot${token}/sendVideo`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: targetChatId,
-            video: meeting.mediaUrl,
-            caption: captionText.slice(0, 1020),
-            parse_mode: "HTML",
-          }),
-        }
-      );
+    if (videoUrl) {
+      const media = await fetch(videoUrl);
+      if (!media.ok || !media.body) {
+        throw new Error(`Не удалось скачать запись (${media.status})`);
+      }
+      const sizeBytes = Number(media.headers.get("content-length") || 0);
 
-      if (videoRes.ok) {
-        const vData = await videoRes.json();
-        const msgId = String(vData?.result?.message_id || "");
-        const fileId =
-          vData?.result?.video?.file_id || vData?.result?.document?.file_id;
-        let tgDirectUrl: string | undefined;
-
-        if (fileId) {
-          const pathRes = await fetch(
-            `https://api.telegram.org/bot${token}/getFile?file_id=${fileId}`
+      if (TG_SHARED_DIR) {
+        // Локальный Bot API читает файл с общего диска: file:// путь, до 2 ГБ, без загрузки в память
+        await fs.promises.mkdir(TG_SHARED_DIR, { recursive: true });
+        const filePath = path.join(TG_SHARED_DIR, `${meeting.id}.mp4`);
+        try {
+          await pipeline(
+            Readable.fromWeb(media.body as any),
+            fs.createWriteStream(filePath)
           );
-          if (pathRes.ok) {
-            const pathData = await pathRes.json();
-            if (pathData?.result?.file_path) {
-              tgDirectUrl = `https://api.telegram.org/file/bot${token}/${pathData.result.file_path}`;
-            }
-          }
+          const res = await fetch(`${TG_API}/bot${token}/sendVideo`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: targetChatId,
+              video: `file://${filePath}`,
+              caption: captionText.slice(0, 1020),
+              parse_mode: "HTML",
+              supports_streaming: true,
+            }),
+          });
+          if (res.ok) return done(await res.json());
+          console.error("Telegram sendVideo (local) error:", await res.text());
+        } finally {
+          await fs.promises.rm(filePath, { force: true });
         }
-
-        return { ok: true, messageId: msgId, telegramVideoUrl: tgDirectUrl };
+      } else if (sizeBytes && sizeBytes <= 49 * 1024 * 1024) {
+        // Облачный Bot API: multipart до 50 МБ
+        const formData = new FormData();
+        formData.append("chat_id", targetChatId);
+        formData.append("caption", captionText.slice(0, 1020));
+        formData.append("parse_mode", "HTML");
+        formData.append("video", await media.blob(), `${meeting.id}.mp4`);
+        const res = await fetch(`${TG_API}/bot${token}/sendVideo`, {
+          method: "POST",
+          body: formData,
+        });
+        if (res.ok) return done(await res.json());
+        console.error("Telegram sendVideo error:", await res.text());
+      } else {
+        await media.body.cancel();
+        console.error(
+          `Запись ${sizeBytes} байт больше 50 МБ, а TELEGRAM_SHARED_DIR не задан — отправляю только конспект.`
+        );
       }
     }
 
-    // 2. Если видео слишком большое для прямой передачи по URL (>20 МБ у Telegram URL лимит),
-    // скачиваем поток и загружаем бинарным файлом в Telegram (до 50 МБ через стандартный Bot API)
-    if (meeting.mediaUrl && meeting.mediaUrl.startsWith("http")) {
-      try {
-        const mediaFetch = await fetch(meeting.mediaUrl);
-        if (mediaFetch.ok) {
-          const arrBuf = await mediaFetch.arrayBuffer();
-          if (arrBuf.byteLength <= 49 * 1024 * 1024) {
-            const formData = new FormData();
-            formData.append("chat_id", targetChatId);
-            formData.append("caption", captionText.slice(0, 1020));
-            formData.append("parse_mode", "HTML");
-            const blob = new Blob([arrBuf], { type: "video/mp4" });
-            formData.append("video", blob, `${meeting.id}.mp4`);
+    // Видео не ушло (или его нет) — отправляем конспект текстом
+    const msgRes = await fetch(`${TG_API}/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: targetChatId,
+        text:
+          captionText +
+          (videoUrl ? "\n\n⚠️ Видео не удалось загрузить в Telegram." : ""),
+        parse_mode: "HTML",
+      }),
+    });
 
-            const upRes = await fetch(
-              `https://api.telegram.org/bot${token}/sendVideo`,
-              {
-                method: "POST",
-                body: formData,
-              }
-            );
-            if (upRes.ok) {
-              const upData = await upRes.json();
-              const msgId = String(upData?.result?.message_id || "");
-              return { ok: true, messageId: msgId };
-            }
-          }
-        }
-      } catch {
-        // fallback to text message with cloud video link
-      }
-    }
-
-    // 3. Отправляем полный конспект, задачи и прямую ссылку на видео в Telegram-канал
-    const msgRes = await fetch(
-      `https://api.telegram.org/bot${token}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: targetChatId,
-          text:
-            captionText +
-            (meeting.mediaUrl
-              ? `\n\n🔗 <a href="${meeting.mediaUrl}">Открыть видеозапись встречи</a>`
-              : ""),
-          parse_mode: "HTML",
-        }),
-      }
-    );
-
-    if (msgRes.ok) {
-      const mData = await msgRes.json();
-      return {
-        ok: true,
-        messageId: String(mData?.result?.message_id || ""),
-      };
-    } else {
-      const errText = await msgRes.text();
-      return { ok: false, error: errText };
-    }
+    if (msgRes.ok) return done(await msgRes.json());
+    return { ok: false, error: await msgRes.text() };
   } catch (err: any) {
     return { ok: false, error: err?.message || "Ошибка отправки в Telegram" };
   }
@@ -251,7 +250,7 @@ export async function uploadMediaToCloud(
         formData.append("caption", `📹 Запись встречи: ${fileName}`);
 
         const tgRes = await fetch(
-          `https://api.telegram.org/bot${token}/sendVideo`,
+          `${TG_API}/bot${token}/sendVideo`,
           {
             method: "POST",
             body: formData,
@@ -260,29 +259,16 @@ export async function uploadMediaToCloud(
 
         if (tgRes.ok) {
           const tgData = await tgRes.json();
-          const fileId =
-            tgData?.result?.video?.file_id || tgData?.result?.document?.file_id;
           const messageId = String(tgData?.result?.message_id || "");
-
-          if (fileId) {
-            const pathRes = await fetch(
-              `https://api.telegram.org/bot${token}/getFile?file_id=${fileId}`
-            );
-            if (pathRes.ok) {
-              const pathData = await pathRes.json();
-              const filePath = pathData?.result?.file_path;
-              if (filePath) {
-                return {
-                  mediaUrl: `https://api.telegram.org/file/bot${token}/${filePath}`,
-                  cloudFileId: messageId,
-                  storageProvider: "telegram_cloud",
-                  cloudSizeBytes: buffer.byteLength,
-                  localDiskBytes: 0,
-                  videoExpiresAt,
-                };
-              }
-            }
-          }
+          return {
+            // Ссылка без токена бота (getFile-URL содержит токен и живёт 1 час)
+            mediaUrl: telegramMessageLink(resolved.chatId, messageId),
+            cloudFileId: messageId,
+            storageProvider: "telegram_cloud",
+            cloudSizeBytes: buffer.byteLength,
+            localDiskBytes: 0,
+            videoExpiresAt,
+          };
         }
       }
     } catch (err) {
@@ -450,10 +436,10 @@ export async function uploadMediaToCloud(
   }
 
   return {
-    mediaUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    storageProvider: settings.storageProvider || "telegram_cloud",
-    cloudSizeBytes: buffer.byteLength,
+    // Ни одно хранилище не приняло файл — честно сохраняем без видео (только транскрипт)
+    mediaUrl: undefined,
+    storageProvider: "ephemeral_zero_disk",
+    cloudSizeBytes: 0,
     localDiskBytes: 0,
     videoExpiresAt,
   };
@@ -475,7 +461,7 @@ export async function deleteCloudVideoFile(
       );
       if (resolved.ok) {
         await fetch(
-          `https://api.telegram.org/bot${settings.telegramBotToken.trim()}/deleteMessage`,
+          `${TG_API}/bot${settings.telegramBotToken.trim()}/deleteMessage`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },

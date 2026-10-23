@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   googleDriveFolderId: process.env.GOOGLE_DRIVE_FOLDER_ID || "",
 
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
-  telegramChatId: process.env.TELEGRAM_CHAT_ID || "-1004444844863",
+  telegramChatId: process.env.TELEGRAM_CHAT_ID || "",
 
   s3Endpoint: process.env.S3_ENDPOINT || "",
   s3Region: process.env.S3_REGION || "auto",
@@ -41,8 +41,8 @@ const DEFAULT_SETTINGS: AppSettings = {
 
   botName: process.env.BOT_NAME || "Keri Notetaker",
   maxParallelBots: 10,
-  recallApiKey: process.env.RECALL_API_KEY || "",
-  recallRegion: "us-west-2",
+  attendeeApiUrl: process.env.ATTENDEE_API_URL || "",
+  attendeeApiKey: process.env.ATTENDEE_API_KEY || "",
   autoJoinCalendarMeetings: true,
 
   sttProvider: "deepgram",

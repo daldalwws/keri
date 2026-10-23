@@ -24,8 +24,59 @@ export interface TranscriptionResult {
 }
 
 /**
+ * Транскрипт Attendee → формат Keri. Имена спикеров приходят из самой встречи
+ * (Meet/Teams/Zoom знают, кто говорит), диаризация не нужна.
+ */
+export function mapAttendeeTranscript(
+  utterances: {
+    speaker_name: string;
+    speaker_uuid: string;
+    timestamp_ms: number;
+    duration_ms: number;
+    transcription: { transcript?: string } | null;
+  }[],
+  recordingStartMs?: number
+): TranscriptionResult {
+  const sorted = [...utterances].sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+  // Attendee отдаёт epoch-миллисекунды; таймкоды считаем от начала записи
+  const first = sorted[0]?.timestamp_ms ?? 0;
+  const base = recordingStartMs ?? (first > 1e12 ? first : 0);
+  const speakers: Speaker[] = [];
+  const idByUuid = new Map<string, string>();
+  const transcript: TranscriptSegment[] = [];
+
+  for (const u of sorted) {
+    const text = (u.transcription?.transcript || "").trim();
+    if (!text) continue;
+    let speakerId = idByUuid.get(u.speaker_uuid);
+    if (!speakerId) {
+      const n = speakers.length;
+      speakerId = `spk-${n + 1}`;
+      idByUuid.set(u.speaker_uuid, speakerId);
+      speakers.push({
+        id: speakerId,
+        label: `Speaker ${n}`,
+        name: u.speaker_name?.trim() || `Участник ${n + 1}`,
+        color: WARM_SPEAKER_COLORS[n % WARM_SPEAKER_COLORS.length],
+        autoRecognized: Boolean(u.speaker_name?.trim()),
+      });
+    }
+    transcript.push({
+      id: `seg-${transcript.length + 1}`,
+      speakerId,
+      startTime: Math.max(0, Math.round((u.timestamp_ms - base) / 1000)),
+      endTime: Math.max(0, Math.round((u.timestamp_ms - base + u.duration_ms) / 1000)),
+      text,
+    });
+  }
+
+  const duration = transcript.length ? transcript[transcript.length - 1].endTime : 0;
+  return { speakers, transcript, duration };
+}
+
+/**
  * Автоматически сопоставляет реплики с реальными именами участников встречи:
- * 1) Из списка участников комнаты Google Meet / Zoom / Teams (Recall.ai participant_events)
+ * 1) Из списка участников комнаты Google Meet / Zoom / Teams (Attendee)
  * 2) Из контекста самого разговора (обращения по имени, представления)
  */
 export function resolveSpeakerNamesFromContext(
@@ -108,19 +159,7 @@ export async function transcribeMedia(
       });
 
       let res: Response;
-      if (options.mediaUrl && options.mediaUrl.startsWith("http")) {
-        res = await fetch(
-          `https://api.deepgram.com/v1/listen?${params.toString()}`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Token ${settings.deepgramApiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ url: options.mediaUrl }),
-          }
-        );
-      } else if (options.buffer) {
+      if (options.buffer) {
         res = await fetch(
           `https://api.deepgram.com/v1/listen?${params.toString()}`,
           {
@@ -130,6 +169,18 @@ export async function transcribeMedia(
               "Content-Type": options.mimeType || "audio/mpeg",
             },
             body: new Uint8Array(options.buffer),
+          }
+        );
+      } else if (options.mediaUrl && options.mediaUrl.startsWith("http")) {
+        res = await fetch(
+          `https://api.deepgram.com/v1/listen?${params.toString()}`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Token ${settings.deepgramApiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ url: options.mediaUrl }),
           }
         );
       } else {

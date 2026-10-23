@@ -19,7 +19,7 @@ export function detectPlatformFromUrl(url: string): MeetingPlatform {
 /**
  * Преобразует любые ссылки Zoom (включая браузерные ссылки организатора вида
  * https://app.zoom.us/wc/75052427792/start?...&pwd=...) в стандартную ссылку входа
- * https://zoom.us/j/75052427792?pwd=..., чтобы бот Recall.ai всегда успешно заходил в звонок.
+ * https://zoom.us/j/75052427792?pwd=..., чтобы бот всегда успешно заходил в звонок.
  */
 export function toCanonicalMeetingUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
@@ -122,9 +122,51 @@ export async function withRoomDeduplicationLock<T>(
 
 export interface DispatchBotResponse {
   botId: string;
-  status: "bot_joining" | "recording";
-  isLiveRecallBot: boolean;
+  status: "bot_joining";
   message: string;
+}
+
+export interface AttendeeUtterance {
+  speaker_name: string;
+  speaker_uuid: string;
+  timestamp_ms: number;
+  duration_ms: number;
+  transcription: { transcript?: string } | null;
+}
+
+/**
+ * Клиент self-hosted Attendee (https://github.com/attendee-labs/attendee).
+ * Без URL и ключа бросает понятную ошибку — никаких демо-ботов и фейковых записей.
+ */
+function attendeeFetch(settings: AppSettings, path: string, init?: RequestInit) {
+  const base = (settings.attendeeApiUrl || "").trim().replace(/\/+$/, "");
+  const key = (settings.attendeeApiKey || "").trim();
+  if (!base || !key) {
+    throw new Error(
+      "Attendee не настроен: укажите ATTENDEE_API_URL и ATTENDEE_API_KEY (или в настройках приложения)."
+    );
+  }
+  return fetch(`${base}/api/v1/bots${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Token ${key}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  });
+}
+
+async function attendeeJson<T>(
+  settings: AppSettings,
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  const res = await attendeeFetch(settings, path, init);
+  if (!res.ok) {
+    throw new Error(`Ошибка Attendee ${path || "/"} (${res.status}): ${await res.text()}`);
+  }
+  return res.json();
 }
 
 export async function dispatchMeetingBot(
@@ -133,187 +175,81 @@ export async function dispatchMeetingBot(
   workerSlot: number,
   settings: AppSettings
 ): Promise<DispatchBotResponse> {
-  const cleanJoinUrl = toCanonicalMeetingUrl(meetingUrl);
-
-  if (settings.recallApiKey) {
-    try {
-      const region = settings.recallRegion || "us-west-2";
-      const res = await fetch(`https://${region}.recall.ai/api/v1/bot/`, {
-        method: "POST",
-        headers: {
-          Authorization: `Token ${settings.recallApiKey.trim()}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          meeting_url: cleanJoinUrl,
-          bot_name: botName || settings.botName || "Keri Notetaker",
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          botId: data.id,
-          status: "bot_joining",
-          isLiveRecallBot: true,
-          message: `Поток #${workerSlot}: Бот Keri (${data.id.slice(
-            0,
-            8
-          )}) подключился к звонку. Примите его из зала ожидания в Zoom/Meet!`,
-        };
-      } else {
-        const errText = await res.text();
-        console.error("Recall.ai API error:", errText);
-        throw new Error(`Ошибка Recall.ai (${res.status}): ${errText}`);
-      }
-    } catch (err) {
-      console.error("Failed to dispatch Recall.ai bot:", err);
-      throw err;
-    }
-  }
+  const data = await attendeeJson<{ id: string }>(settings, "", {
+    method: "POST",
+    body: JSON.stringify({
+      meeting_url: toCanonicalMeetingUrl(meetingUrl),
+      bot_name: botName || settings.botName || "Keri Notetaker",
+      // ponytail: 720p — 1080p не тянет 2 OCPU бесплатной ARM-VM в реальном времени
+      recording_settings: { format: "mp4", view: "speaker_view", resolution: "720p" },
+      transcription_settings: { deepgram: { language: "multi" } },
+      // Нативный Zoom SDK есть только под x86; web SDK работает на ARM. Нужен OBF-токен (см. deploy/README.md)
+      zoom_settings: { sdk: "web" },
+    }),
+  });
 
   return {
-    botId: `cloud-bot-slot${workerSlot}-${Date.now()}`,
-    status: "recording",
-    isLiveRecallBot: false,
-    message: `Поток #${workerSlot}: Демо-режим (введите Recall.ai ключ для реального входа).`,
+    botId: data.id,
+    status: "bot_joining",
+    message: `Поток #${workerSlot}: бот Keri (${data.id.slice(0, 12)}) заходит в звонок. Примите его из зала ожидания в Zoom/Meet/Teams!`,
   };
 }
 
-/**
- * Проверяет статус бота в Recall.ai, при необходимости дает команду выйти из звонка для финализации MP4,
- * возвращает прямую ссылку на видео и список реальных имен участников звонка!
- */
-export async function checkRecallBotStatus(
+export type BotProgress =
+  | "bot_joining"
+  | "recording"
+  | "processing"
+  | "done"
+  | "failed";
+
+/** Переводит state/transcription_state Attendee в статус Keri. */
+export function mapAttendeeState(
+  state: string,
+  transcriptionState?: string
+): BotProgress {
+  if (state === "fatal_error" || state === "data_deleted") return "failed";
+  if (state === "ended") {
+    return transcriptionState === "in_progress" ? "processing" : "done";
+  }
+  if (state === "leaving" || state === "post_processing") return "processing";
+  if (state.startsWith("joined_")) return "recording";
+  return "bot_joining";
+}
+
+export async function checkAttendeeBot(
   botId: string,
-  settings: AppSettings,
-  forceLeaveAndFinish: boolean = false
-): Promise<{
-  status: "bot_joining" | "recording" | "done" | "failed";
-  videoUrl?: string;
-  participants?: string[];
-  latestCode?: string;
-}> {
-  if (!settings.recallApiKey || botId.startsWith("cloud-bot-")) {
-    return {
-      status: "done",
-      videoUrl:
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-      participants: ["Алексей Смирнов", "Мария Соколова", "Дмитрий Волков"],
-    };
+  settings: AppSettings
+): Promise<{ status: BotProgress; state: string }> {
+  const data = await attendeeJson<{ state: string; transcription_state?: string }>(
+    settings,
+    `/${botId}`
+  );
+  return {
+    status: mapAttendeeState(data.state, data.transcription_state),
+    state: data.state,
+  };
+}
+
+/** Просит бота выйти из звонка; запись и транскрипт дособерёт фоновый опрос. */
+export async function requestBotLeave(botId: string, settings: AppSettings) {
+  const res = await attendeeFetch(settings, `/${botId}/leave`, { method: "POST" });
+  // 400 = бот уже вышел/завершён — это не ошибка для нас
+  if (!res.ok && res.status !== 400) {
+    throw new Error(`Ошибка Attendee leave (${res.status}): ${await res.text()}`);
   }
+}
 
-  try {
-    const region = settings.recallRegion || "us-west-2";
-    const headers = {
-      Authorization: `Token ${settings.recallApiKey.trim()}`,
-      Accept: "application/json",
-    };
-
-    let res = await fetch(
-      `https://${region}.recall.ai/api/v1/bot/${botId}/`,
-      { headers }
-    );
-
-    if (res.ok) {
-      let data = await res.json();
-      let statusChanges = data.status_changes || [];
-      let latestCode =
-        statusChanges[statusChanges.length - 1]?.code || "joining_call";
-
-      // Если пользователь нажал «Завершить запись», а бот еще сидит в звонке — отправляем команду выйти из звонка
-      if (
-        forceLeaveAndFinish &&
-        latestCode !== "done" &&
-        latestCode !== "fatal"
-      ) {
-        await fetch(
-          `https://${region}.recall.ai/api/v1/bot/${botId}/leave_call/`,
-          {
-            method: "POST",
-            headers,
-          }
-        ).catch(() => {});
-
-        // Ждем пару секунд, чтобы Recall.ai сформировал ссылку на видео
-        for (let attempt = 0; attempt < 4; attempt++) {
-          await new Promise((r) => setTimeout(r, 2000));
-          const pollRes = await fetch(
-            `https://${region}.recall.ai/api/v1/bot/${botId}/`,
-            { headers }
-          );
-          if (pollRes.ok) {
-            data = await pollRes.json();
-            const recUrl =
-              data.video_url ||
-              data.recordings?.[0]?.media_shortcuts?.video_mixed?.data
-                ?.download_url;
-            if (recUrl) break;
-          }
-        }
-      }
-
-      const videoUrl =
-        data.video_url ||
-        data.recordings?.[0]?.media_shortcuts?.video_mixed?.data?.download_url;
-
-      // Собираем реальные имена участников из комнаты Zoom / Meet / Teams
-      const rawParticipants: any[] = data.meeting_participants || [];
-      let participants = Array.from(
-        new Set(
-          rawParticipants
-            .map((p) => (p?.name || "").trim())
-            .filter((name) => name.length > 0)
-        )
-      );
-
-      // В новой схеме Recall.ai список участников также может быть по ссылке participants_download_url
-      const participantsUrl =
-        data.recordings?.[0]?.media_shortcuts?.participant_events?.data
-          ?.participants_download_url;
-      if (participants.length === 0 && participantsUrl) {
-        try {
-          const pRes = await fetch(participantsUrl);
-          if (pRes.ok) {
-            const pList = await pRes.json();
-            if (Array.isArray(pList)) {
-              participants = Array.from(
-                new Set(
-                  pList
-                    .map((p: any) => (p?.name || "").trim())
-                    .filter((name: string) => name.length > 0)
-                )
-              );
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
-
-      if (latestCode === "done" || videoUrl) {
-        return {
-          status: "done",
-          videoUrl,
-          participants: participants.length > 0 ? participants : undefined,
-          latestCode,
-        };
-      }
-      if (latestCode === "fatal") {
-        return { status: "failed", latestCode };
-      }
-      if (
-        latestCode === "in_call_recording" ||
-        latestCode === "in_call_not_recording"
-      ) {
-        return { status: "recording", participants, latestCode };
-      }
-      return { status: "bot_joining", participants, latestCode };
-    }
-  } catch (err) {
-    console.error("Error polling Recall bot:", err);
-  }
-
-  return { status: "recording" };
+export async function fetchAttendeeResults(botId: string, settings: AppSettings) {
+  const [recording, transcript] = await Promise.all([
+    attendeeJson<{ url: string | null; start_timestamp_ms?: number | null }>(
+      settings,
+      `/${botId}/recording`
+    ).catch(() => ({ url: null, start_timestamp_ms: null })),
+    attendeeJson<AttendeeUtterance[]>(settings, `/${botId}/transcript`),
+  ]);
+  return {
+    recordingUrl: recording.url || undefined,
+    recordingStartMs: recording.start_timestamp_ms ?? undefined,
+    transcript,
+  };
 }
