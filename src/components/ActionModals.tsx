@@ -189,22 +189,22 @@ export default function ActionModals({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#231F1D]/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#FDFBF7] rounded-[36px] max-w-lg w-full border border-[#E6DFD3] shadow-xl overflow-hidden">
-        <div className="px-7 py-5 bg-[#FAF6EE] border-b border-[#EAE3D5] flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-paper/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
+      <div className="bg-paper rounded-md max-w-lg w-full shadow-[0_2px_24px_rgba(0,0,0,0.12)] overflow-hidden animate-rise">
+        <div className="px-7 py-5 bg-paper border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#C86D51] text-white flex items-center justify-center">
+            <div className="w-10 h-10 rounded-full bg-ink-strong text-white flex items-center justify-center">
               {mode === "bot" && <Video className="w-5 h-5" />}
               {mode === "upload" && <Upload className="w-5 h-5" />}
               {mode === "recorder" && <MonitorPlay className="w-5 h-5" />}
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[#231F1D]">
+              <h2 className="text-base font-semibold text-ink">
                 {mode === "bot" && "Подключить к онлайн-встрече"}
                 {mode === "upload" && "Загрузить аудио или видео"}
                 {mode === "recorder" && "Записать звонок с вкладки"}
               </h2>
-              <p className="text-xs text-[#6E655A]">
+              <p className="text-xs text-muted">
                 Хранение в Google Drive • Автоочистка через 30 дней
               </p>
             </div>
@@ -212,7 +212,7 @@ export default function ActionModals({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full text-[#857B70] hover:text-[#231F1D] hover:bg-[#EFE8DC] transition cursor-pointer"
+            className="p-2 rounded-full text-faint hover:text-ink hover:bg-wash-strong transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -220,7 +220,7 @@ export default function ActionModals({
 
         <div className="p-7">
           {error && (
-            <div className="mb-4 px-5 py-3 rounded-full bg-[#F9E8E4] border border-[#E8C5BC] text-xs text-[#9E3A26]">
+            <div className="mb-4 px-5 py-3 rounded-full bg-danger-wash border border-danger-line text-xs text-danger">
               {error}
             </div>
           )}
@@ -228,7 +228,7 @@ export default function ActionModals({
           {mode === "bot" && (
             <form onSubmit={handleSendBot} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   Ссылка на Google Meet, Zoom или Microsoft Teams
                 </label>
                 <input
@@ -237,13 +237,13 @@ export default function ActionModals({
                   placeholder="https://meet.google.com/abc-defg-hij"
                   value={meetingUrl}
                   onChange={(e) => setMeetingUrl(e.target.value)}
-                  className="w-full px-5 py-3 rounded-full text-sm bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-5 py-3 rounded-full text-sm bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                  <label className="block text-xs font-medium text-ink mb-1.5">
                     Ваше имя
                   </label>
                   <input
@@ -251,11 +251,11 @@ export default function ActionModals({
                     placeholder="Алексей Смирнов"
                     value={requesterName}
                     onChange={(e) => setRequesterName(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                    className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                  <label className="block text-xs font-medium text-ink mb-1.5">
                     Название встречи
                   </label>
                   <input
@@ -263,7 +263,7 @@ export default function ActionModals({
                     placeholder="Планерка команды"
                     value={botMeetingTitle}
                     onChange={(e) => setBotMeetingTitle(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                    className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                   />
                 </div>
               </div>
@@ -272,14 +272,14 @@ export default function ActionModals({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2.5 rounded-full text-xs font-medium text-[#5C5349] hover:bg-[#F3EDE2] transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs font-medium text-muted hover:bg-wash transition cursor-pointer"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] disabled:opacity-60 transition cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black disabled:opacity-60 transition cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -297,7 +297,7 @@ export default function ActionModals({
           {mode === "upload" && (
             <form onSubmit={handleFileUpload} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   Название встречи
                 </label>
                 <input
@@ -305,12 +305,12 @@ export default function ActionModals({
                   placeholder="Обсуждение проекта"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
-                  className="w-full px-5 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-5 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   Имена участников через запятую (для подстановки в транскрипт)
                 </label>
                 <input
@@ -318,28 +318,28 @@ export default function ActionModals({
                   placeholder="Алексей Смирнов, Мария Соколова, Дмитрий Волков"
                   value={uploadParticipants}
                   onChange={(e) => setUploadParticipants(e.target.value)}
-                  className="w-full px-5 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-5 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
 
-              <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-[#D6CBB9] hover:border-[#C86D51] rounded-[28px] bg-[#F6F1E7]/70 cursor-pointer transition text-center">
-                <Upload className="w-7 h-7 text-[#C86D51] mb-2" />
+              <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-line-strong hover:border-ink rounded-lg bg-wash/70 cursor-pointer transition text-center">
+                <Upload className="w-7 h-7 text-accent mb-2" />
                 {selectedFile ? (
                   <div>
-                    <p className="text-sm font-semibold text-[#231F1D] flex items-center justify-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#4A6B5D]" />
+                    <p className="text-sm font-semibold text-ink flex items-center justify-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-accent" />
                       {selectedFile.name}
                     </p>
-                    <p className="text-xs text-[#6E655A] mt-1">
+                    <p className="text-xs text-muted mt-1">
                       {(selectedFile.size / (1024 * 1024)).toFixed(2)} МБ
                     </p>
                   </div>
                 ) : (
                   <div>
-                    <p className="text-sm font-medium text-[#231F1D]">
+                    <p className="text-sm font-medium text-ink">
                       Выберите видео или аудиофайл
                     </p>
-                    <p className="text-xs text-[#7A7065] mt-1">
+                    <p className="text-xs text-faint mt-1">
                       MP4, WebM, MOV, MP3, WAV, M4A
                     </p>
                   </div>
@@ -362,14 +362,14 @@ export default function ActionModals({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2.5 rounded-full text-xs font-medium text-[#5C5349] hover:bg-[#F3EDE2] transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs font-medium text-muted hover:bg-wash transition cursor-pointer"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={loading || !selectedFile}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] disabled:opacity-60 transition cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black disabled:opacity-60 transition cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -387,21 +387,21 @@ export default function ActionModals({
           {mode === "recorder" && (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   Название звонка
                 </label>
                 <input
                   type="text"
                   value={recorderTitle}
                   onChange={(e) => setRecorderTitle(e.target.value)}
-                  className="w-full px-5 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-5 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
 
-              <div className="p-6 rounded-[28px] bg-[#F5EFE6] border border-[#E2D9C8] text-center space-y-3">
+              <div className="p-6 rounded-lg bg-wash border border-line-strong text-center space-y-3">
                 {isRecordingTab ? (
                   <>
-                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#C86D51] text-white text-xs font-medium">
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-ink-strong text-white text-xs font-medium">
                       <Radio className="w-3.5 h-3.5 animate-pulse" />
                       Идет запись • {Math.floor(recordingSeconds / 60)}:
                       {String(recordingSeconds % 60).padStart(2, "0")}
@@ -410,7 +410,7 @@ export default function ActionModals({
                       <button
                         type="button"
                         onClick={stopTabRecording}
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-[#231F1D] text-white hover:bg-[#38322E] transition cursor-pointer"
+                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-ink text-white hover:bg-ink transition cursor-pointer"
                       >
                         <Square className="w-3.5 h-3.5" />
                         Завершить запись
@@ -419,23 +419,23 @@ export default function ActionModals({
                   </>
                 ) : loading ? (
                   <div className="py-4 flex flex-col items-center gap-2">
-                    <Loader2 className="w-6 h-6 animate-spin text-[#C86D51]" />
-                    <p className="text-xs text-[#423B36]">
+                    <Loader2 className="w-6 h-6 animate-spin text-accent" />
+                    <p className="text-xs text-ink">
                       Сохраняем в облако и собираем транскрибацию...
                     </p>
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm font-semibold text-[#231F1D]">
+                    <p className="text-sm font-semibold text-ink">
                       Захват видео и звука со вкладки звонка
                     </p>
-                    <p className="text-xs text-[#6E655A]">
+                    <p className="text-xs text-muted">
                       Выберите открытую вкладку с Google Meet, Zoom или Teams
                     </p>
                     <button
                       type="button"
                       onClick={startTabRecording}
-                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] hover:bg-[#B45C40] text-white transition cursor-pointer"
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium bg-ink-strong hover:bg-black text-white transition cursor-pointer"
                     >
                       <Radio className="w-4 h-4" />
                       Начать запись вкладки

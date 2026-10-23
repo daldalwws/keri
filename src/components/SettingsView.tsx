@@ -32,8 +32,8 @@ export default function SettingsView() {
 
   if (!settings) {
     return (
-      <div className="p-8 flex items-center gap-2 text-sm text-[#6E655A]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#C86D51]" />
+      <div className="p-8 flex items-center gap-2 text-sm text-muted">
+        <Loader2 className="w-4 h-4 animate-spin text-accent" />
         Загрузка параметров...
       </div>
     );
@@ -121,12 +121,12 @@ export default function SettingsView() {
       className="max-w-4xl space-y-6 pb-12 overflow-y-auto"
     >
       {/* Верхняя карточка сохранения */}
-      <div className="p-7 rounded-[32px] bg-[#FDFBF7] border border-[#E6DFD3] flex flex-wrap items-center justify-between gap-4">
+      <div className="p-7 rounded-lg bg-paper border border-line flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1 max-w-xl">
-          <h2 className="text-lg font-semibold text-[#231F1D]">
+          <h2 className="text-lg font-semibold text-ink">
             Хранилище видео (Telegram / Google Drive) и автоочистка раз в месяц
           </h2>
-          <p className="text-xs text-[#6E655A] leading-relaxed">
+          <p className="text-xs text-muted leading-relaxed">
             Записи встреч и конспекты сохраняются напрямую в ваш закрытый
             Telegram-канал (бесплатно и безлимитно) или Google Drive. Через 30
             дней старые видеофайлы стираются автоматически, а текст
@@ -137,7 +137,7 @@ export default function SettingsView() {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-medium bg-[#C86D51] hover:bg-[#B45C40] text-white transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-medium bg-ink-strong hover:bg-black text-white transition cursor-pointer"
         >
           {saving ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -151,16 +151,16 @@ export default function SettingsView() {
       </div>
 
       {/* Секция 1: Выбор хранилища (Telegram Cloud / Google Drive) */}
-      <div className="p-7 rounded-[32px] bg-[#FDFBF7] border border-[#E6DFD3] space-y-5">
+      <div className="p-7 rounded-lg bg-paper border border-line space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#F5EFE6] flex items-center justify-center text-[#C86D51]">
+          <div className="w-10 h-10 rounded-full bg-wash flex items-center justify-center text-accent">
             <Cloud className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-[#231F1D]">
+            <h3 className="text-base font-semibold text-ink">
               Куда сохранять видеозаписи встреч и конспекты
             </h3>
-            <p className="text-xs text-[#6E655A]">
+            <p className="text-xs text-muted">
               Бесплатное безлимитное хранение в Telegram-канале или Google Drive
             </p>
           </div>
@@ -197,21 +197,21 @@ export default function SettingsView() {
                   storageProvider: opt.id as AppSettings["storageProvider"],
                 })
               }
-              className={`p-5 rounded-[26px] border cursor-pointer transition ${
+              className={`p-5 rounded-lg border cursor-pointer transition ${
                 settings.storageProvider === opt.id
-                  ? "border-[#C86D51] bg-[#FAF2ED]"
-                  : "border-[#E6DFD3] bg-[#FAF7F2] hover:border-[#D0C3B0]"
+                  ? "border-ink bg-accent-wash"
+                  : "border-line bg-paper hover:border-line-strong"
               }`}
             >
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-semibold text-[#231F1D]">
+                <span className="text-xs font-semibold text-ink">
                   {opt.title}
                 </span>
                 <span
                   className={`w-4 h-4 rounded-full border flex items-center justify-center ${
                     settings.storageProvider === opt.id
-                      ? "border-[#C86D51] bg-[#C86D51]"
-                      : "border-[#B8AEA0]"
+                      ? "border-ink bg-ink-strong"
+                      : "border-faint"
                   }`}
                 >
                   {settings.storageProvider === opt.id && (
@@ -219,7 +219,7 @@ export default function SettingsView() {
                   )}
                 </span>
               </div>
-              <p className="text-xs text-[#6E655A] leading-relaxed">
+              <p className="text-xs text-muted leading-relaxed">
                 {opt.desc}
               </p>
             </div>
@@ -228,15 +228,15 @@ export default function SettingsView() {
 
         {/* Поля для безлимитного Telegram Cloud */}
         {settings.storageProvider === "telegram_cloud" && (
-          <div className="space-y-4 pt-3 border-t border-[#EAE3D5]">
+          <div className="space-y-4 pt-3 border-t border-line">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   Токен Telegram-бота (@BotFather)
                 </label>
                 <input
                   type="password"
-                  placeholder="8960521575:AAH..."
+                  placeholder="123456789:AA…"
                   value={settings.telegramBotToken}
                   onChange={(e) =>
                     setSettings({
@@ -244,11 +244,11 @@ export default function SettingsView() {
                       telegramBotToken: e.target.value,
                     })
                   }
-                  className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+                <label className="block text-xs font-medium text-ink mb-1.5">
                   ID канала или группы (например -1004444844863 или -4444844863)
                 </label>
                 <input
@@ -261,15 +261,15 @@ export default function SettingsView() {
                       telegramChatId: e.target.value,
                     })
                   }
-                  className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                  className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-[22px] bg-[#F6F1E7] border border-[#E6DFD3]">
-              <div className="text-xs text-[#5C5349] max-w-xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-wash border border-line">
+              <div className="text-xs text-muted max-w-xl">
                 <strong>Важно:</strong> добавьте вашего бота{" "}
-                <span className="font-mono text-[#C86D51]">@keriaibot</span> в
+                <span className="tabular-nums text-accent">@keriaibot</span> в
                 ваш Telegram-канал или группу как{" "}
                 <strong>Администратора</strong> и напишите в канал любое слово
                 (например «Старт»), затем нажмите кнопку справа:
@@ -278,7 +278,7 @@ export default function SettingsView() {
                 type="button"
                 onClick={handleTestTelegram}
                 disabled={testingTg}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium bg-[#231F1D] text-white hover:bg-[#C86D51] transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium bg-ink text-white hover:bg-ink-strong transition cursor-pointer shrink-0"
               >
                 {testingTg ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -291,10 +291,10 @@ export default function SettingsView() {
 
             {tgStatus && (
               <div
-                className={`p-4 rounded-[22px] text-xs font-medium ${
+                className={`p-4 rounded-lg text-xs font-medium ${
                   tgStatus.ok
-                    ? "bg-[#EBF3EE] text-[#355947] border border-[#D3E4DA]"
-                    : "bg-[#F9E8E4] text-[#9E3A26] border border-[#E8C5BC]"
+                    ? "bg-accent-wash text-accent-strong border border-accent-line"
+                    : "bg-danger-wash text-danger border border-danger-line"
                 }`}
               >
                 {tgStatus.text}
@@ -305,9 +305,9 @@ export default function SettingsView() {
 
         {/* Поля для Google Drive */}
         {settings.storageProvider === "google_drive" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#EAE3D5]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-line">
             <div>
-              <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Google Drive OAuth / Access Token
               </label>
               <input
@@ -320,11 +320,11 @@ export default function SettingsView() {
                     googleDriveAccessToken: e.target.value,
                   })
                 }
-                className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 ID папки Google Drive (Folder ID — необязательно)
               </label>
               <input
@@ -337,7 +337,7 @@ export default function SettingsView() {
                     googleDriveFolderId: e.target.value,
                   })
                 }
-                className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
               />
             </div>
           </div>
@@ -345,17 +345,17 @@ export default function SettingsView() {
       </div>
 
       {/* Секция 2: Автоматическое стирание видео через 30 дней */}
-      <div className="p-7 rounded-[32px] bg-[#FDFBF7] border border-[#E6DFD3] space-y-4">
+      <div className="p-7 rounded-lg bg-paper border border-line space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#F5EFE6] flex items-center justify-center text-[#C86D51]">
+            <div className="w-10 h-10 rounded-full bg-wash flex items-center justify-center text-accent">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-[#231F1D]">
+              <h3 className="text-base font-semibold text-ink">
                 Автоматическое стирание старых видеозаписей
               </h3>
-              <p className="text-xs text-[#6E655A]">
+              <p className="text-xs text-muted">
                 Освобождает память каждый месяц (текст и задачи не удаляются)
               </p>
             </div>
@@ -365,25 +365,25 @@ export default function SettingsView() {
             type="button"
             onClick={handleManualCleanup}
             disabled={cleaningUp}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-[#F3EDE2] text-[#423B36] hover:bg-[#E6DEC8] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-wash text-ink hover:bg-line-strong transition cursor-pointer"
           >
             {cleaningUp ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Trash2 className="w-3.5 h-3.5 text-[#C86D51]" />
+              <Trash2 className="w-3.5 h-3.5 text-accent" />
             )}
             Проверить и очистить старые видео сейчас
           </button>
         </div>
 
         {cleanupMsg && (
-          <div className="px-4 py-2.5 rounded-full bg-[#EBF3EE] text-[#355947] text-xs">
+          <div className="px-4 py-2.5 rounded-full bg-accent-wash text-accent-strong text-xs">
             {cleanupMsg}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-xs font-medium text-[#5C5349] mr-2">
+          <span className="text-xs font-medium text-muted mr-2">
             Хранить видеофайлы:
           </span>
           {[
@@ -401,8 +401,8 @@ export default function SettingsView() {
               }
               className={`px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
                 settings.retentionDays === opt.days
-                  ? "bg-[#231F1D] text-white"
-                  : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E8E0D2]"
+                  ? "bg-ink text-white"
+                  : "bg-wash text-muted hover:bg-wash-strong"
               }`}
             >
               {opt.label}
@@ -412,14 +412,14 @@ export default function SettingsView() {
       </div>
 
       {/* Секция 3: Ключи сервисов транскрибации и входа в звонки */}
-      <div className="p-7 rounded-[32px] bg-[#FDFBF7] border border-[#E6DFD3] space-y-4">
-        <h3 className="text-base font-semibold text-[#231F1D]">
+      <div className="p-7 rounded-lg bg-paper border border-line space-y-4">
+        <h3 className="text-base font-semibold text-ink">
           Ключи для распознавания речи и входа в комнаты встреч
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Deepgram API Key (Транскрибация и спикеры)
             </label>
             <input
@@ -429,12 +429,12 @@ export default function SettingsView() {
               onChange={(e) =>
                 setSettings({ ...settings, deepgramApiKey: e.target.value })
               }
-              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Google Gemini API Key (Конспект и задачи)
             </label>
             <input
@@ -444,12 +444,12 @@ export default function SettingsView() {
               onChange={(e) =>
                 setSettings({ ...settings, geminiApiKey: e.target.value })
               }
-              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Attendee API URL (свой сервер бота для Meet / Zoom / Teams)
             </label>
             <input
@@ -459,12 +459,12 @@ export default function SettingsView() {
               onChange={(e) =>
                 setSettings({ ...settings, attendeeApiUrl: e.target.value })
               }
-              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Attendee API Key
             </label>
             <input
@@ -474,12 +474,12 @@ export default function SettingsView() {
               onChange={(e) =>
                 setSettings({ ...settings, attendeeApiKey: e.target.value })
               }
-              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#423B36] mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Имя записывающего участника в звонке
             </label>
             <input
@@ -488,7 +488,7 @@ export default function SettingsView() {
               onChange={(e) =>
                 setSettings({ ...settings, botName: e.target.value })
               }
-              className="w-full px-4 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+              className="w-full px-4 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
             />
           </div>
         </div>

@@ -58,40 +58,33 @@ export function getInitials(name: string): string {
 export function PlatformBadge({ platform }: { platform: Meeting["platform"] }) {
   const map: Record<
     Meeting["platform"],
-    { label: string; bg: string; dot: string }
+    { label: string; dot: string }
   > = {
     google_meet: {
       label: "Google Meet",
-      bg: "bg-[#EBF3EE] text-[#355947] border-[#D3E4DA]",
-      dot: "bg-[#4A6B5D]",
+      dot: "bg-accent",
     },
     zoom: {
       label: "Zoom",
-      bg: "bg-[#EDF1F5] text-[#3E5669] border-[#D6E0E8]",
       dot: "bg-[#526D78]",
     },
     ms_teams: {
       label: "Microsoft Teams",
-      bg: "bg-[#F3EEF2] text-[#63485A] border-[#E4D8E1]",
       dot: "bg-[#7D5A68]",
     },
     upload: {
       label: "Загруженная запись",
-      bg: "bg-[#F5EFE6] text-[#785A37] border-[#E6D8C3]",
       dot: "bg-[#B57C3E]",
     },
     browser_tab: {
       label: "Запись звонка",
-      bg: "bg-[#F9EDE8] text-[#8F4730] border-[#EBD3C8]",
-      dot: "bg-[#C86D51]",
+      dot: "bg-ink-strong",
     },
   };
 
   const item = map[platform] || map.upload;
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${item.bg}`}
-    >
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
       <span className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
       {item.label}
     </span>
@@ -285,20 +278,28 @@ export default function MeetingWorkspace({
       )
     : 30;
 
+  // Как «5 min read» у Medium: сколько займёт прочитать транскрипт (~200 слов/мин)
+  const readMinutes = Math.ceil(
+    (meeting.transcript || []).reduce(
+      (n, seg) => n + seg.text.split(/\s+/).filter(Boolean).length,
+      0
+    ) / 200
+  );
+
   return (
-    <div className="flex flex-col h-full bg-[#FDFBF7] rounded-[32px] border border-[#E6DFD3] shadow-2xs overflow-hidden">
+    <div className="flex flex-col h-full bg-paper overflow-hidden">
       {/* Мягкая минималистичная шапка встречи */}
-      <div className="px-7 py-5 border-b border-[#EAE3D5] flex flex-wrap items-center justify-between gap-4 bg-[#FAF6EE]">
+      <div className="px-7 py-5 border-b border-line flex flex-wrap items-center justify-between gap-4 bg-paper">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap mb-2">
             <PlatformBadge platform={meeting.platform} />
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#F2ECE1] text-[#6B6257] border border-[#E2D9C8]">
-              <Cloud className="w-3.5 h-3.5 text-[#C86D51]" />
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-faint">
+              <Cloud className="w-3.5 h-3.5" />
               {meeting.videoCleanedUp
                 ? "Видео очищено по сроку (конспект сохранен)"
                 : `Хранилище Google Drive • автоочистка через ${daysUntilCleanup} дн.`}
             </span>
-            <span className="text-xs text-[#7A7065] flex items-center gap-1 px-2">
+            <span className="text-xs text-faint flex items-center gap-1 px-2">
               <Clock className="w-3.5 h-3.5" />
               {new Date(meeting.date).toLocaleString("ru-RU", {
                 day: "numeric",
@@ -307,8 +308,13 @@ export default function MeetingWorkspace({
                 minute: "2-digit",
               })}
             </span>
+            {readMinutes > 0 && (
+              <span className="text-[13px] text-faint">
+                {readMinutes} мин чтения
+              </span>
+            )}
           </div>
-          <h1 className="text-xl font-semibold text-[#231F1D] tracking-tight">
+          <h1 className="text-[32px] leading-[1.2] font-bold text-ink max-w-3xl">
             {meeting.title}
           </h1>
         </div>
@@ -319,7 +325,7 @@ export default function MeetingWorkspace({
               href={meeting.meetingUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-[#4A433C] bg-[#F5EFE6] border border-[#E2D9C8] hover:bg-[#EBE2D5] transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-ink bg-wash border border-line-strong hover:bg-wash-strong transition"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Комната звонка
@@ -328,7 +334,7 @@ export default function MeetingWorkspace({
           <button
             onClick={handleDelete}
             title="Удалить встречу"
-            className="p-2.5 rounded-full text-[#8C8277] hover:text-[#B64635] hover:bg-[#F9E8E4] transition cursor-pointer"
+            className="p-2.5 rounded-full text-faint hover:text-danger hover:bg-danger-wash transition cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -337,21 +343,21 @@ export default function MeetingWorkspace({
 
       {/* Если сейчас идет запись звонка */}
       {isBotActive && (
-        <div className="mx-7 mt-5 p-5 rounded-[28px] bg-[#F5EFE6] border border-[#E2D8C7] flex flex-wrap items-center justify-between gap-4">
+        <div className="mx-7 mt-5 p-5 rounded-lg bg-wash border border-line-strong flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="flex items-center justify-center w-11 h-11 rounded-full bg-[#C86D51]/15 text-[#C86D51]">
+            <div className="flex items-center justify-center w-11 h-11 rounded-full bg-ink-strong/15 text-accent">
               <Radio className="w-5 h-5 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-[#231F1D]">
+                <span className="text-sm font-semibold text-ink">
                   Идет запись встречи и распознавание участников
                 </span>
-                <span className="px-2.5 py-0.5 text-[11px] rounded-full bg-[#C86D51] text-white font-medium">
+                <span className="px-2.5 py-0.5 text-[11px] rounded-full bg-ink-strong text-white font-medium">
                   Слот #{meeting.workerSlot || 1}
                 </span>
               </div>
-              <p className="text-xs text-[#6E655A] mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 {meeting.statusMessage ||
                   "Запись сохраняется напрямую в облачную папку. Нажмите кнопку справа по окончании разговора."}
               </p>
@@ -361,7 +367,7 @@ export default function MeetingWorkspace({
           <button
             onClick={handleCompleteBot}
             disabled={completingBot}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] disabled:opacity-60 transition shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black disabled:opacity-60 transition cursor-pointer"
           >
             {completingBot ? (
               <>
@@ -378,7 +384,7 @@ export default function MeetingWorkspace({
       {/* Видеоплеер (при клике на любую фразу транскрипта перематывает ровно на этот момент) */}
       {meeting.mediaUrl && meeting.status === "completed" && (
         <div ref={playerContainerRef} className="px-7 pt-5">
-          <div className="bg-[#231F1D] rounded-[28px] overflow-hidden border border-[#E2D9C8] shadow-xs">
+          <div className="bg-ink rounded-lg overflow-hidden border border-line-strong ">
             {meeting.mediaType === "audio" ? (
               <div className="p-5">
                 <audio
@@ -399,15 +405,15 @@ export default function MeetingWorkspace({
                 onTimeUpdate={(e) =>
                   setCurrentTime(e.currentTarget.currentTime)
                 }
-                className="w-full max-h-64 object-contain bg-[#181513]"
+                className="w-full max-h-64 object-contain bg-ink-strong"
               />
             )}
 
             {/* Строка состояния плеера: кто сейчас говорит в этот момент видео */}
-            <div className="px-5 py-2.5 bg-[#2A2522] text-[#D8CFC2] text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-2.5 bg-ink text-line-strong text-xs flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {activeSpeaker ? (
-                  <span className="inline-flex items-center gap-2 text-[#F5EFE6] font-medium">
+                  <span className="inline-flex items-center gap-2 text-wash font-medium">
                     <span
                       className="w-2.5 h-2.5 rounded-full"
                       style={{ backgroundColor: activeSpeaker.color }}
@@ -415,13 +421,13 @@ export default function MeetingWorkspace({
                     Сейчас говорит: <strong>{activeSpeaker.name}</strong>
                   </span>
                 ) : (
-                  <span className="text-[#A89E91]">
+                  <span className="text-faint">
                     Нажмите на любую фразу в транскрибации ниже, чтобы перейти к
                     этому моменту видео
                   </span>
                 )}
               </div>
-              <span className="px-3 py-0.5 rounded-full bg-[#38322E] text-[#F5EFE6] font-mono text-xs">
+              <span className="px-3 py-0.5 rounded-full bg-ink text-wash tabular-nums text-xs">
                 {formatSeconds(currentTime)}
               </span>
             </div>
@@ -430,13 +436,13 @@ export default function MeetingWorkspace({
       )}
 
       {/* Овальные вкладки переключения разделов */}
-      <div className="px-7 pt-4 pb-3 border-b border-[#EAE3D5] flex items-center gap-2 overflow-x-auto">
+      <div className="px-7 pt-4 pb-3 border-b border-line flex items-center gap-2 overflow-x-auto">
         <button
           onClick={() => setActiveTab("transcript")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
             activeTab === "transcript"
-              ? "bg-[#231F1D] text-[#FDFBF7]"
-              : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E8E0D2]"
+              ? "bg-ink text-paper"
+              : "bg-wash text-muted hover:bg-wash-strong"
           }`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -447,8 +453,8 @@ export default function MeetingWorkspace({
           onClick={() => setActiveTab("summary")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
             activeTab === "summary"
-              ? "bg-[#231F1D] text-[#FDFBF7]"
-              : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E8E0D2]"
+              ? "bg-ink text-paper"
+              : "bg-wash text-muted hover:bg-wash-strong"
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
@@ -459,8 +465,8 @@ export default function MeetingWorkspace({
           onClick={() => setActiveTab("actions")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
             activeTab === "actions"
-              ? "bg-[#231F1D] text-[#FDFBF7]"
-              : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E8E0D2]"
+              ? "bg-ink text-paper"
+              : "bg-wash text-muted hover:bg-wash-strong"
           }`}
         >
           <ListTodo className="w-3.5 h-3.5" />
@@ -471,8 +477,8 @@ export default function MeetingWorkspace({
           onClick={() => setActiveTab("chat")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
             activeTab === "chat"
-              ? "bg-[#231F1D] text-[#FDFBF7]"
-              : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E8E0D2]"
+              ? "bg-ink text-paper"
+              : "bg-wash text-muted hover:bg-wash-strong"
           }`}
         >
           <MessageSquare className="w-3.5 h-3.5" />
@@ -486,10 +492,10 @@ export default function MeetingWorkspace({
         {activeTab === "transcript" && (
           <div className="max-w-4xl space-y-5">
             {/* Панель участников встречи (фильтр по говорящему + переименование) */}
-            <div className="p-4 rounded-[24px] bg-[#F6F1E7] border border-[#E6DFD3] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-4 rounded-lg bg-wash border border-line flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-medium text-[#6E655A] flex items-center gap-1.5 mr-1">
-                  <Users className="w-3.5 h-3.5 text-[#C86D51]" />
+                <span className="text-xs font-medium text-muted flex items-center gap-1.5 mr-1">
+                  <Users className="w-3.5 h-3.5 text-accent" />
                   Участники встречи:
                 </span>
 
@@ -497,8 +503,8 @@ export default function MeetingWorkspace({
                   onClick={() => setSelectedSpeakerFilter(null)}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                     selectedSpeakerFilter === null
-                      ? "bg-[#C86D51] text-white"
-                      : "bg-[#FDFBF7] text-[#5C5349] border border-[#E2D9C8] hover:bg-[#EFE8DC]"
+                      ? "bg-ink-strong text-white"
+                      : "bg-paper text-muted border border-line-strong hover:bg-wash-strong"
                   }`}
                 >
                   Все ({meeting.transcript?.length || 0})
@@ -510,7 +516,7 @@ export default function MeetingWorkspace({
                     className="inline-flex items-center gap-1"
                   >
                     {editingSpeakerId === spk.id ? (
-                      <div className="inline-flex items-center gap-1.5 bg-[#FDFBF7] px-3 py-1 rounded-full border border-[#C86D51]">
+                      <div className="inline-flex items-center gap-1.5 bg-paper px-3 py-1 rounded-full border border-ink">
                         <input
                           type="text"
                           value={speakerNameInput}
@@ -519,11 +525,11 @@ export default function MeetingWorkspace({
                             if (e.key === "Enter") handleRenameSpeaker(spk.id);
                           }}
                           autoFocus
-                          className="text-xs w-32 bg-transparent focus:outline-none text-[#231F1D]"
+                          className="text-xs w-32 bg-transparent focus:outline-none text-ink"
                         />
                         <button
                           onClick={() => handleRenameSpeaker(spk.id)}
-                          className="text-xs text-[#C86D51] font-semibold cursor-pointer"
+                          className="text-xs text-accent font-semibold cursor-pointer"
                         >
                           Сохранить
                         </button>
@@ -532,8 +538,8 @@ export default function MeetingWorkspace({
                       <div
                         className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition ${
                           selectedSpeakerFilter === spk.id
-                            ? "bg-[#231F1D] text-white border-[#231F1D]"
-                            : "bg-[#FDFBF7] text-[#231F1D] border-[#E2D9C8] hover:border-[#C86D51]"
+                            ? "bg-ink text-white border-ink"
+                            : "bg-paper text-ink border-line-strong hover:border-ink"
                         }`}
                       >
                         <button
@@ -558,7 +564,7 @@ export default function MeetingWorkspace({
                             setSpeakerNameInput(spk.name);
                           }}
                           title="Изменить имя участника"
-                          className="p-0.5 text-[#8C8277] hover:text-[#C86D51] cursor-pointer"
+                          className="p-0.5 text-faint hover:text-accent cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                         </button>
@@ -573,7 +579,7 @@ export default function MeetingWorkspace({
                 placeholder="Найти фразу или слово..."
                 value={transcriptSearch}
                 onChange={(e) => setTranscriptSearch(e.target.value)}
-                className="px-4 py-1.5 rounded-full text-xs bg-[#FDFBF7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51] w-56 text-[#231F1D]"
+                className="px-4 py-1.5 rounded-full text-xs bg-paper border border-line-strong focus:outline-none focus:border-ink w-56 text-ink"
               />
             </div>
 
@@ -588,26 +594,26 @@ export default function MeetingWorkspace({
                   <div
                     key={seg.id}
                     onClick={() => seekTo(seg.startTime)}
-                    className={`group p-5 rounded-[26px] border transition cursor-pointer ${
+                    className={`group relative py-4 pl-5 pr-2 border-l-2 transition cursor-pointer ${
                       isActive
-                        ? "border-[#C86D51] bg-[#FAF1EC] shadow-2xs"
-                        : "border-[#E8E0D2] hover:border-[#D0C3B0] bg-[#FDFBF7] hover:bg-[#FAF6EE]"
+                        ? "border-accent"
+                        : "border-transparent hover:border-line-strong"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 mb-2">
                       <div className="flex items-center gap-2.5">
                         <span
                           className="w-7 h-7 rounded-full text-xs font-semibold text-white flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: spk?.color || "#C86D51" }}
+                          style={{ backgroundColor: spk?.color || "#6b6b6b" }}
                         >
                           {getInitials(spk?.name || "У")}
                         </span>
                         <div>
-                          <span className="text-sm font-semibold text-[#231F1D]">
+                          <span className="text-sm font-semibold text-ink">
                             {spk?.name || "Участник встречи"}
                           </span>
                           {spk?.role && (
-                            <span className="text-xs text-[#857B70] ml-2">
+                            <span className="text-xs text-faint ml-2">
                               {spk.role}
                             </span>
                           )}
@@ -615,10 +621,10 @@ export default function MeetingWorkspace({
                       </div>
 
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono transition ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs tabular-nums transition ${
                           isActive
-                            ? "bg-[#C86D51] text-white"
-                            : "bg-[#F2ECE1] text-[#5C5349] group-hover:bg-[#C86D51] group-hover:text-white"
+                            ? "bg-ink-strong text-white"
+                            : "bg-canvas text-muted group-hover:bg-ink-strong group-hover:text-white"
                         }`}
                       >
                         <Play className="w-3 h-3 fill-current" />
@@ -626,7 +632,7 @@ export default function MeetingWorkspace({
                       </span>
                     </div>
 
-                    <p className="text-sm text-[#38322E] leading-relaxed pl-9">
+                    <p className="prose-medium pl-9">
                       {seg.text}
                     </p>
                   </div>
@@ -639,24 +645,22 @@ export default function MeetingWorkspace({
         {/* ВКЛАДКА 2: КОНСПЕКТ И ТЕМЫ */}
         {activeTab === "summary" && (
           <div className="space-y-6 max-w-4xl">
-            <div className="p-6 rounded-[28px] bg-[#F6F1E7] border border-[#E6DFD3]">
-              <h3 className="text-sm font-semibold text-[#231F1D] mb-2">
-                Краткая суть встречи
-              </h3>
-              <p className="text-sm text-[#423B36] leading-relaxed">
+            <div>
+              <h3 className="text-2xl text-ink mb-3">Краткая суть встречи</h3>
+              <p className="prose-medium text-[1.1875rem]">
                 {meeting.summary?.overview}
               </p>
             </div>
 
             {meeting.actionItems?.length > 0 && (
-              <div className="p-6 rounded-[28px] bg-[#FAF3EE] border border-[#EAD8CE]">
+              <div className="p-6 rounded-lg bg-accent-wash border border-accent-line">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-[#231F1D]">
+                  <h3 className="text-xl text-ink">
                     Договоренности и задачи
                   </h3>
                   <button
                     onClick={() => setActiveTab("actions")}
-                    className="text-xs font-medium text-[#C86D51] hover:underline cursor-pointer"
+                    className="text-xs font-medium text-accent hover:underline cursor-pointer"
                   >
                     Все задачи ({meeting.actionItems.length}) →
                   </button>
@@ -665,24 +669,24 @@ export default function MeetingWorkspace({
                   {meeting.actionItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-full bg-[#FDFBF7] border border-[#E6DFD3] px-5"
+                      className="flex items-center justify-between gap-3 p-3.5 rounded-full bg-paper border border-line px-5"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <button
                           onClick={() => handleToggleActionItem(item.id)}
-                          className="text-[#C86D51] cursor-pointer shrink-0"
+                          className="text-accent cursor-pointer shrink-0"
                         >
                           {item.completed ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#4A6B5D]" />
+                            <CheckCircle2 className="w-4 h-4 text-accent" />
                           ) : (
-                            <Circle className="w-4 h-4 text-[#9E9386]" />
+                            <Circle className="w-4 h-4 text-faint" />
                           )}
                         </button>
                         <span
                           className={`text-sm font-medium truncate ${
                             item.completed
-                              ? "line-through text-[#9E9386]"
-                              : "text-[#231F1D]"
+                              ? "line-through text-faint"
+                              : "text-ink"
                           }`}
                         >
                           {item.title}
@@ -690,13 +694,13 @@ export default function MeetingWorkspace({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="px-3 py-1 rounded-full text-xs bg-[#F2ECE1] text-[#4A433C] font-medium">
+                        <span className="px-3 py-1 rounded-full text-xs bg-canvas text-ink font-medium">
                           {item.assignee}
                         </span>
                         {typeof item.timestamp === "number" && (
                           <button
                             onClick={() => seekTo(item.timestamp!)}
-                            className="px-3 py-1 rounded-full text-xs font-mono bg-[#F5EFE6] hover:bg-[#C86D51] text-[#5C5349] hover:text-white transition cursor-pointer"
+                            className="px-3 py-1 rounded-full text-xs tabular-nums bg-wash hover:bg-ink-strong text-muted hover:text-white transition cursor-pointer"
                           >
                             ▶ {formatSeconds(item.timestamp)}
                           </button>
@@ -710,28 +714,28 @@ export default function MeetingWorkspace({
 
             {meeting.summary?.chapters?.length > 0 && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-[#231F1D]">
+                <h3 className="text-xl text-ink">
                   Обсуждаемые темы по времени
                 </h3>
                 {meeting.summary.chapters.map((ch, idx) => (
                   <div
                     key={idx}
-                    className="p-5 rounded-[26px] border border-[#E6DFD3] bg-[#FDFBF7]"
+                    className="p-5 rounded-lg border border-line bg-paper"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <h4 className="text-sm font-semibold text-[#231F1D]">
+                      <h4 className="text-sm font-semibold text-ink">
                         {ch.title}
                       </h4>
                       <button
                         onClick={() => seekTo(ch.startTime)}
-                        className="px-3 py-1 rounded-full text-xs font-mono bg-[#F2ECE1] text-[#5C5349] hover:bg-[#C86D51] hover:text-white transition cursor-pointer"
+                        className="px-3 py-1 rounded-full text-xs tabular-nums bg-canvas text-muted hover:bg-ink-strong hover:text-white transition cursor-pointer"
                       >
                         ▶ {formatSeconds(ch.startTime)}
                       </button>
                     </div>
-                    <p className="text-xs text-[#6E655A] mb-2">{ch.summary}</p>
+                    <p className="text-xs text-muted mb-2">{ch.summary}</p>
                     {ch.keyPoints?.length > 0 && (
-                      <ul className="list-disc list-inside text-xs text-[#423B36] space-y-1">
+                      <ul className="list-disc list-inside text-xs text-ink space-y-1">
                         {ch.keyPoints.map((pt, j) => (
                           <li key={j}>{pt}</li>
                         ))}
@@ -743,10 +747,10 @@ export default function MeetingWorkspace({
             )}
 
             {meeting.summary?.followUpEmailDraft && (
-              <div className="p-6 rounded-[28px] border border-[#E6DFD3] bg-[#F6F1E7]">
+              <div className="p-6 rounded-lg border border-line bg-wash">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-[#231F1D] flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-[#C86D51]" />
+                  <h3 className="text-xl text-ink flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-accent" />
                     Итоговое письмо для отправки участникам
                   </h3>
                   <button
@@ -757,11 +761,11 @@ export default function MeetingWorkspace({
                       setCopiedEmail(true);
                       setTimeout(() => setCopiedEmail(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[#FDFBF7] border border-[#E2D9C8] hover:bg-[#EFE8DC] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-paper border border-line-strong hover:bg-wash-strong transition cursor-pointer"
                   >
                     {copiedEmail ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#4A6B5D]" />
+                        <Check className="w-3.5 h-3.5 text-accent" />
                         Скопировано
                       </>
                     ) : (
@@ -772,7 +776,7 @@ export default function MeetingWorkspace({
                     )}
                   </button>
                 </div>
-                <pre className="text-xs text-[#38322E] whitespace-pre-wrap font-sans leading-relaxed bg-[#FDFBF7] p-4 rounded-[20px] border border-[#E6DFD3]">
+                <pre className="text-xs text-ink whitespace-pre-wrap font-sans leading-relaxed bg-paper p-4 rounded-lg border border-line">
                   {meeting.summary.followUpEmailDraft}
                 </pre>
               </div>
@@ -785,33 +789,33 @@ export default function MeetingWorkspace({
           <div className="max-w-3xl space-y-5">
             <form
               onSubmit={handleAddActionItem}
-              className="p-3 rounded-full bg-[#F6F1E7] border border-[#E6DFD3] flex flex-wrap items-center gap-2"
+              className="p-3 rounded-full bg-wash border border-line flex flex-wrap items-center gap-2"
             >
               <input
                 type="text"
                 placeholder="Новая задача по итогам встречи..."
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                className="flex-1 min-w-[200px] px-4 py-2 rounded-full text-xs bg-[#FDFBF7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="flex-1 min-w-[200px] px-4 py-2 rounded-full text-xs bg-paper border border-line-strong focus:outline-none focus:border-ink"
               />
               <input
                 type="text"
                 placeholder="Ответственный"
                 value={newTaskAssignee}
                 onChange={(e) => setNewTaskAssignee(e.target.value)}
-                className="w-36 px-4 py-2 rounded-full text-xs bg-[#FDFBF7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="w-36 px-4 py-2 rounded-full text-xs bg-paper border border-line-strong focus:outline-none focus:border-ink"
               />
               <input
                 type="text"
                 placeholder="Срок"
                 value={newTaskDue}
                 onChange={(e) => setNewTaskDue(e.target.value)}
-                className="w-28 px-4 py-2 rounded-full text-xs bg-[#FDFBF7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="w-28 px-4 py-2 rounded-full text-xs bg-paper border border-line-strong focus:outline-none focus:border-ink"
               />
               <button
                 type="submit"
                 disabled={addingTask}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black transition cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Добавить
@@ -822,7 +826,7 @@ export default function MeetingWorkspace({
               {(meeting.actionItems || []).map((item: ActionItem) => (
                 <div
                   key={item.id}
-                  className="p-5 rounded-[26px] border border-[#E6DFD3] bg-[#FDFBF7]"
+                  className="p-5 rounded-lg border border-line bg-paper"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <button
@@ -830,39 +834,39 @@ export default function MeetingWorkspace({
                       className="mt-0.5 cursor-pointer"
                     >
                       {item.completed ? (
-                        <CheckCircle2 className="w-5 h-5 text-[#4A6B5D]" />
+                        <CheckCircle2 className="w-5 h-5 text-accent" />
                       ) : (
-                        <Circle className="w-5 h-5 text-[#9E9386] hover:text-[#C86D51]" />
+                        <Circle className="w-5 h-5 text-faint hover:text-accent" />
                       )}
                     </button>
                     <div className="flex-1">
                       <p
                         className={`text-sm font-semibold ${
                           item.completed
-                            ? "line-through text-[#9E9386]"
-                            : "text-[#231F1D]"
+                            ? "line-through text-faint"
+                            : "text-ink"
                         }`}
                       >
                         {item.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
-                        <span className="px-3 py-1 rounded-full bg-[#F2ECE1] text-[#423B36] font-medium">
+                        <span className="px-3 py-1 rounded-full bg-canvas text-ink font-medium">
                           {item.assignee}
                         </span>
                         {item.dueDate && (
-                          <span className="px-3 py-1 rounded-full bg-[#F6F1E7] text-[#6E655A]">
+                          <span className="px-3 py-1 rounded-full bg-wash text-muted">
                             Срок: {item.dueDate}
                           </span>
                         )}
                       </div>
 
                       {item.sourceQuote && (
-                        <div className="mt-3 p-3.5 rounded-[20px] bg-[#F6F1E7] text-xs text-[#5C5349] flex items-center justify-between gap-3">
+                        <div className="mt-3 p-3.5 rounded-lg bg-wash text-xs text-muted flex items-center justify-between gap-3">
                           <span className="italic">«{item.sourceQuote}»</span>
                           {typeof item.timestamp === "number" && (
                             <button
                               onClick={() => seekTo(item.timestamp!)}
-                              className="shrink-0 font-mono px-3 py-1 rounded-full bg-[#FDFBF7] border border-[#E2D9C8] text-[#C86D51] hover:bg-[#C86D51] hover:text-white transition cursor-pointer"
+                              className="shrink-0 tabular-nums px-3 py-1 rounded-full bg-paper border border-line-strong text-accent hover:bg-ink-strong hover:text-white transition cursor-pointer"
                             >
                               ▶ Перейти к {formatSeconds(item.timestamp)}
                             </button>
@@ -879,9 +883,9 @@ export default function MeetingWorkspace({
 
         {/* ВКЛАДКА 4: ВОПРОСЫ ПО ВСТРЕЧЕ */}
         {activeTab === "chat" && (
-          <div className="max-w-3xl flex flex-col h-[500px] border border-[#E6DFD3] rounded-[28px] overflow-hidden bg-[#F6F1E7]">
-            <div className="px-5 py-3 bg-[#FDFBF7] border-b border-[#EAE3D5] flex items-center gap-2 overflow-x-auto">
-              <span className="text-xs text-[#857B70] shrink-0">
+          <div className="max-w-3xl flex flex-col h-[500px] border border-line rounded-lg overflow-hidden bg-wash">
+            <div className="px-5 py-3 bg-paper border-b border-line flex items-center gap-2 overflow-x-auto">
+              <span className="text-xs text-faint shrink-0">
                 Быстрые запросы:
               </span>
               {[
@@ -892,7 +896,7 @@ export default function MeetingWorkspace({
                 <button
                   key={idx}
                   onClick={() => handleAskQuestion(q)}
-                  className="px-3.5 py-1.5 rounded-full text-xs bg-[#F3EDE2] text-[#423B36] hover:bg-[#E6DEC8] transition shrink-0 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full text-xs bg-wash text-ink hover:bg-line-strong transition shrink-0 cursor-pointer"
                 >
                   {q}
                 </button>
@@ -908,29 +912,29 @@ export default function MeetingWorkspace({
                   }`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-[24px] px-5 py-3.5 text-sm whitespace-pre-wrap ${
+                    className={`max-w-[85%] rounded-lg px-5 py-3.5 text-sm whitespace-pre-wrap ${
                       msg.role === "user"
-                        ? "bg-[#231F1D] text-[#FDFBF7]"
-                        : "bg-[#FDFBF7] border border-[#E6DFD3] text-[#231F1D]"
+                        ? "bg-ink text-paper"
+                        : "bg-paper border border-line text-ink"
                     }`}
                   >
                     {msg.content}
 
                     {msg.citations && msg.citations.length > 0 && (
-                      <div className="mt-3 pt-2.5 border-t border-[#EAE3D5] space-y-1.5">
-                        <span className="text-[11px] font-medium text-[#857B70]">
+                      <div className="mt-3 pt-2.5 border-t border-line space-y-1.5">
+                        <span className="text-[11px] font-medium text-faint">
                           Моменты на видео:
                         </span>
                         {msg.citations.map((cit, i) => (
                           <div
                             key={i}
                             onClick={() => seekTo(cit.timestamp)}
-                            className="p-2.5 rounded-full bg-[#F6F1E7] hover:bg-[#EFE7DA] text-xs text-[#423B36] cursor-pointer transition flex items-center justify-between gap-2 px-4"
+                            className="p-2.5 rounded-full bg-wash hover:bg-wash-strong text-xs text-ink cursor-pointer transition flex items-center justify-between gap-2 px-4"
                           >
                             <span className="truncate">
                               <strong>{cit.speakerName}:</strong> «{cit.quote}»
                             </span>
-                            <span className="font-mono text-[#C86D51] shrink-0">
+                            <span className="tabular-nums text-accent shrink-0">
                               ▶ {formatSeconds(cit.timestamp)}
                             </span>
                           </div>
@@ -942,8 +946,8 @@ export default function MeetingWorkspace({
               ))}
 
               {chatLoading && (
-                <div className="flex items-center gap-2 text-xs text-[#6E655A]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#C86D51]" />
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <Loader2 className="w-4 h-4 animate-spin text-accent" />
                   Ищем ответ по тексту записи...
                 </div>
               )}
@@ -954,19 +958,19 @@ export default function MeetingWorkspace({
                 e.preventDefault();
                 handleAskQuestion();
               }}
-              className="p-3 bg-[#FDFBF7] border-t border-[#EAE3D5] flex items-center gap-2"
+              className="p-3 bg-paper border-t border-line flex items-center gap-2"
             >
               <input
                 type="text"
                 placeholder="Задайте вопрос по разговору..."
                 value={chatQuestion}
                 onChange={(e) => setChatQuestion(e.target.value)}
-                className="flex-1 px-4 py-2.5 rounded-full text-sm bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="flex-1 px-4 py-2.5 rounded-full text-sm bg-wash border border-line-strong focus:outline-none focus:border-ink"
               />
               <button
                 type="submit"
                 disabled={chatLoading || !chatQuestion.trim()}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] disabled:opacity-50 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black disabled:opacity-50 transition cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 Отправить

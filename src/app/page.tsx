@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { Meeting, CalendarEvent } from "@/lib/types";
 import MeetingWorkspace, {
   PlatformBadge,
@@ -31,6 +32,16 @@ export default function HomePage() {
   const [navSection, setNavSection] = useState<
     "agent_pool" | "meetings" | "actions" | "calendar" | "settings"
   >("agent_pool");
+  type NavSection = typeof navSection;
+  // Плавная смена разделов через View Transitions API (там, где браузер его умеет)
+  const navigate = (section: NavSection, before?: () => void) => {
+    const apply = () => {
+      before?.();
+      setNavSection(section);
+    };
+    if (!document.startViewTransition) return apply();
+    document.startViewTransition(() => flushSync(apply));
+  };
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
@@ -177,7 +188,7 @@ export default function HomePage() {
         Boolean(data.deduplicated),
         data.message
       );
-      setNavSection("agent_pool");
+      navigate("agent_pool");
     }
   };
 
@@ -208,171 +219,104 @@ export default function HomePage() {
   });
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F7F3EC] text-[#231F1D]">
+    <div className="flex h-screen w-screen overflow-hidden bg-paper text-ink">
       {/* ТЕПЛЫЙ МИНИМАЛИСТИЧНЫЙ САЙДБАР С ОВАЛЬНЫМИ ЭЛЕМЕНТАМИ */}
-      <aside className="w-72 bg-[#F2ECE1] border-r border-[#E4DDD0] flex flex-col justify-between p-5 shrink-0">
-        <div className="space-y-6">
-          {/* Название сервиса */}
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-9 h-9 rounded-full bg-[#C86D51] flex items-center justify-center text-white font-semibold text-sm">
-              K
-            </div>
-            <div>
-              <span className="text-base font-semibold text-[#231F1D] tracking-tight block">
-                Keri
-              </span>
-              <span className="text-xs text-[#7A7065] block">
-                Записи и конспекты встреч
-              </span>
-            </div>
+      <aside className="w-64 bg-canvas border-r border-line flex flex-col justify-between px-5 py-6 shrink-0">
+        <div className="space-y-8">
+          <div className="px-2">
+            <span className="block font-serif text-[30px] leading-none font-bold tracking-[-0.04em] text-ink-strong">
+              Keri
+            </span>
+            <span className="block mt-2 text-[13px] text-muted">
+              Записи и конспекты встреч
+            </span>
           </div>
 
-          {/* Кнопки добавления встречи и загрузки файла (овальные формы) */}
-          <div className="space-y-2">
+          <div className="space-y-2 px-2">
             <button
               onClick={() => setModalMode("bot")}
-              className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-full text-xs font-medium bg-[#C86D51] hover:bg-[#B45C40] text-white transition shadow-2xs cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 h-10 rounded-full text-sm bg-ink-strong hover:bg-black text-white transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Подключить к встрече
             </button>
-
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex gap-4 justify-center text-[13px] text-muted">
               <button
                 onClick={() => setModalMode("upload")}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full text-xs font-medium bg-[#FDFBF7] hover:bg-[#EAE2D3] text-[#423B36] border border-[#E2D9C8] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 hover:text-ink transition cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-[#C86D51]" />
+                <Upload className="w-3.5 h-3.5" />
                 Файл
               </button>
               <button
                 onClick={() => setModalMode("recorder")}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full text-xs font-medium bg-[#FDFBF7] hover:bg-[#EAE2D3] text-[#423B36] border border-[#E2D9C8] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 hover:text-ink transition cursor-pointer"
               >
-                <MonitorPlay className="w-3.5 h-3.5 text-[#4A6B5D]" />
+                <MonitorPlay className="w-3.5 h-3.5" />
                 С экрана
               </button>
             </div>
           </div>
 
-          {/* Навигация (овальные пилюли) */}
-          <nav className="space-y-1.5">
-            <button
-              onClick={() => setNavSection("agent_pool")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-full text-xs font-medium transition cursor-pointer ${
-                navSection === "agent_pool"
-                  ? "bg-[#231F1D] text-[#FDFBF7]"
-                  : "text-[#5C5349] hover:bg-[#E8E0D2]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Layers className="w-4 h-4" />
-                Обзор и история встреч
-              </span>
-              {activeSessionsCount > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] bg-[#C86D51] text-white font-medium">
-                  <Radio className="w-3 h-3 animate-pulse" />
-                  {activeSessionsCount}
-                </span>
-              ) : (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EAE2D3] text-[#5C5349]">
-                  {meetings.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setNavSection("meetings")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-full text-xs font-medium transition cursor-pointer ${
-                navSection === "meetings"
-                  ? "bg-[#231F1D] text-[#FDFBF7]"
-                  : "text-[#5C5349] hover:bg-[#E8E0D2]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Video className="w-4 h-4" />
-                Видео и транскрибация
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EAE2D3] text-[#5C5349]">
-                {meetings.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setNavSection("actions")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-full text-xs font-medium transition cursor-pointer ${
-                navSection === "actions"
-                  ? "bg-[#231F1D] text-[#FDFBF7]"
-                  : "text-[#5C5349] hover:bg-[#E8E0D2]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <ListTodo className="w-4 h-4" />
-                Задачи по встречам
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EAE2D3] text-[#5C5349]">
-                {allActionItems.filter((a) => !a.completed).length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setNavSection("calendar")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-full text-xs font-medium transition cursor-pointer ${
-                navSection === "calendar"
-                  ? "bg-[#231F1D] text-[#FDFBF7]"
-                  : "text-[#5C5349] hover:bg-[#E8E0D2]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Calendar className="w-4 h-4" />
-                Расписание звонков
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EAE2D3] text-[#5C5349]">
-                {calendarEvents.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setNavSection("settings")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-full text-xs font-medium transition cursor-pointer ${
-                navSection === "settings"
-                  ? "bg-[#231F1D] text-[#FDFBF7]"
-                  : "text-[#5C5349] hover:bg-[#E8E0D2]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Settings className="w-4 h-4" />
-                Хранилище и параметры
-              </span>
-            </button>
+          {/* Навигация в духе Medium: без подложек, активный пункт — чернила и тонкая линия слева */}
+          <nav className="space-y-0.5">
+            {(
+              [
+                { id: "agent_pool", label: "Обзор", icon: Layers, count: meetings.length },
+                { id: "meetings", label: "Записи", icon: Video, count: meetings.length },
+                { id: "actions", label: "Задачи", icon: ListTodo, count: allActionItems.filter((a) => !a.completed).length },
+                { id: "calendar", label: "Расписание", icon: Calendar, count: calendarEvents.length },
+                { id: "settings", label: "Настройки", icon: Settings },
+              ] as const
+            ).map(({ id, label, icon: Icon, ...rest }) => {
+              const active = navSection === id;
+              const count = "count" in rest ? rest.count : undefined;
+              return (
+                <button
+                  key={id}
+                  onClick={() => navigate(id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative w-full flex items-center gap-3 px-2 py-2.5 text-[15px] transition cursor-pointer ${
+                    active ? "text-ink-strong" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  <span
+                    className={`absolute -left-5 top-1.5 bottom-1.5 w-[3px] rounded-r bg-ink-strong transition-transform origin-left ${
+                      active ? "scale-x-100" : "scale-x-0"
+                    }`}
+                  />
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2 : 1.5} />
+                  <span className="flex-1 text-left">{label}</span>
+                  {id === "agent_pool" && activeSessionsCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 text-[12px] text-accent">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                      {activeSessionsCount}
+                    </span>
+                  ) : count !== undefined ? (
+                    <span className="text-[12px] tabular-nums text-faint">{count}</span>
+                  ) : null}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
-        {/* Информация о хранилище Google Drive и 30-дневной автоочистке */}
-        <div
-          onClick={() => setNavSection("settings")}
-          className="p-4 rounded-[26px] bg-[#FDFBF7] border border-[#E2D9C8] space-y-2 cursor-pointer hover:border-[#C86D51] transition"
+        <button
+          onClick={() => navigate("settings")}
+          className="text-left px-2 text-[12px] leading-relaxed text-faint hover:text-ink transition cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[#5C5349] flex items-center gap-1.5 font-medium">
-              <Cloud className="w-3.5 h-3.5 text-[#C86D51]" />
-              Google Drive / Облако
-            </span>
-            <span className="text-[11px] font-semibold text-[#4A6B5D]">
-              50–100 ГБ
-            </span>
-          </div>
-          <p className="text-[11px] text-[#7A7065] leading-snug">
-            Видео автоматически стираются через 30 дней. На компьютере занято 0
-            МБ.
-          </p>
-        </div>
+          <span className="flex items-center gap-1.5 text-muted">
+            <Cloud className="w-3.5 h-3.5" />
+            Хранилище: облако
+          </span>
+          Видео удаляются через 30 дней, на диске — 0 МБ.
+        </button>
       </aside>
 
       {/* ОСНОВНАЯ ЧАСТЬ */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {dedupToast && (
-          <div className="mx-7 mt-4 px-5 py-3.5 rounded-full bg-[#EBF3EE] text-[#355947] border border-[#D3E4DA] flex items-center justify-between text-xs">
+          <div className="mx-7 mt-4 px-5 py-3.5 rounded-full bg-accent-wash text-accent-strong border border-accent-line flex items-center justify-between text-xs">
             <span>{dedupToast}</span>
             <button
               onClick={() => setDedupToast(null)}
@@ -390,8 +334,7 @@ export default function HomePage() {
             onMeetingCreatedOrMerged={handleMeetingCreatedOrMerged}
             onMeetingUpdated={handleMeetingUpdated}
             onOpenMeeting={(id) => {
-              setSelectedMeetingId(id);
-              setNavSection("meetings");
+              navigate("meetings", () => setSelectedMeetingId(id));
             }}
             onRefresh={loadData}
           />
@@ -399,17 +342,17 @@ export default function HomePage() {
 
         {/* РАЗДЕЛ 1: ВИДЕО И ТРАНСКРИБАЦИЯ (СПИСОК + ПЛЕЕР С ПЕРЕМОТКОЙ ПО КЛИКУ НА ТЕКСТ) */}
         {navSection === "meetings" && (
-          <div className="flex-1 flex min-h-0 p-5 gap-5">
-            <div className="w-84 flex flex-col bg-[#FDFBF7] rounded-[32px] border border-[#E6DFD3] overflow-hidden shrink-0">
-              <div className="p-4 border-b border-[#EAE3D5] space-y-3">
+          <div className="flex-1 flex min-h-0">
+            <div className="w-84 flex flex-col bg-paper border-r border-line overflow-hidden shrink-0">
+              <div className="p-4 border-b border-line space-y-3">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-[#857B70] absolute left-3.5 top-2.5" />
+                  <Search className="w-4 h-4 text-faint absolute left-3.5 top-2.5" />
                   <input
                     type="text"
                     placeholder="Поиск по встречам..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                    className="w-full pl-9 pr-4 py-2 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
                   />
                 </div>
 
@@ -426,8 +369,8 @@ export default function HomePage() {
                       onClick={() => setPlatformFilter(f.id)}
                       className={`px-3 py-1 rounded-full text-[11px] font-medium transition cursor-pointer shrink-0 ${
                         platformFilter === f.id
-                          ? "bg-[#231F1D] text-white"
-                          : "bg-[#F3EDE2] text-[#5C5349] hover:bg-[#E6DEC8]"
+                          ? "bg-ink text-white"
+                          : "bg-wash text-muted hover:bg-line-strong"
                       }`}
                     >
                       {f.label}
@@ -436,7 +379,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-[#F0E9DC]">
+              <div className="flex-1 overflow-y-auto divide-y divide-line">
                 {filteredMeetings.map((m) => {
                   const isSelected = selectedMeeting?.id === m.id;
                   const isLive =
@@ -448,19 +391,19 @@ export default function HomePage() {
                       onClick={() => setSelectedMeetingId(m.id)}
                       className={`p-5 cursor-pointer transition ${
                         isSelected
-                          ? "bg-[#F6EFE4]"
-                          : "hover:bg-[#FAF6EE]"
+                          ? "bg-wash"
+                          : "hover:bg-paper"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <PlatformBadge platform={m.platform} />
                         {isLive ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C86D51]">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
                             <Radio className="w-3 h-3 animate-pulse" />
                             Запись
                           </span>
                         ) : (
-                          <span className="text-[11px] text-[#857B70]">
+                          <span className="text-[11px] text-faint">
                             {new Date(m.date).toLocaleDateString("ru-RU", {
                               day: "numeric",
                               month: "short",
@@ -469,21 +412,21 @@ export default function HomePage() {
                         )}
                       </div>
 
-                      <h3 className="text-sm font-semibold text-[#231F1D] line-clamp-2 mb-1">
+                      <h3 className="text-sm font-semibold text-ink line-clamp-2 mb-1">
                         {m.title}
                       </h3>
 
-                      <p className="text-xs text-[#6E655A] line-clamp-2 mb-2.5">
+                      <p className="text-xs text-muted line-clamp-2 mb-2.5">
                         {m.summary?.overview}
                       </p>
 
-                      <div className="flex items-center justify-between text-[11px] text-[#7A7065]">
+                      <div className="flex items-center justify-between text-[11px] text-faint">
                         <span>
                           Участников: {m.speakers?.length || 1} • Задач:{" "}
                           {m.actionItems?.length || 0}
                         </span>
                         {m.duration > 0 && (
-                          <span className="font-mono">
+                          <span className="tabular-nums">
                             {formatSeconds(m.duration)}
                           </span>
                         )}
@@ -502,9 +445,9 @@ export default function HomePage() {
                   onMeetingDeleted={handleMeetingDeleted}
                 />
               ) : (
-                <div className="h-full bg-[#FDFBF7] rounded-[32px] border border-[#E6DFD3] flex flex-col items-center justify-center p-8 text-center">
-                  <Video className="w-9 h-9 text-[#B8AEA0] mb-2" />
-                  <p className="text-sm font-semibold text-[#231F1D]">
+                <div className="h-full bg-paper flex flex-col items-center justify-center p-8 text-center">
+                  <Video className="w-9 h-9 text-faint mb-2" />
+                  <p className="text-sm font-semibold text-ink">
                     Выберите встречу из списка слева
                   </p>
                 </div>
@@ -518,16 +461,16 @@ export default function HomePage() {
           <div className="flex-1 overflow-y-auto p-7 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="text-xl font-semibold text-[#231F1D]">
+                <h1 className="text-xl font-semibold text-ink">
                   Задачи по итогам встреч
                 </h1>
-                <p className="text-xs text-[#6E655A] mt-0.5">
+                <p className="text-xs text-muted mt-0.5">
                   Собранные договоренности со всех звонков с переходом к моменту
                   обсуждения
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 bg-[#FDFBF7] p-1.5 rounded-full border border-[#E6DFD3]">
+              <div className="flex items-center gap-1.5 bg-paper p-1.5 rounded-full border border-line">
                 {[
                   { id: "all", label: `Все (${allActionItems.length})` },
                   {
@@ -552,8 +495,8 @@ export default function HomePage() {
                     }
                     className={`px-4 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                       actionFilter === tab.id
-                        ? "bg-[#231F1D] text-white"
-                        : "text-[#5C5349] hover:bg-[#F3EDE2]"
+                        ? "bg-ink text-white"
+                        : "text-muted hover:bg-wash"
                     }`}
                   >
                     {tab.label}
@@ -566,7 +509,7 @@ export default function HomePage() {
               {filteredActionItems.map((item) => (
                 <div
                   key={item.id}
-                  className="p-5 rounded-[28px] bg-[#FDFBF7] border border-[#E6DFD3] flex items-start justify-between gap-4"
+                  className="p-5 rounded-lg bg-paper border border-line flex items-start justify-between gap-4"
                 >
                   <div className="flex items-start gap-3.5">
                     <button
@@ -576,36 +519,37 @@ export default function HomePage() {
                       className="mt-0.5 cursor-pointer"
                     >
                       {item.completed ? (
-                        <CheckCircle2 className="w-5 h-5 text-[#4A6B5D]" />
+                        <CheckCircle2 className="w-5 h-5 text-accent" />
                       ) : (
-                        <Circle className="w-5 h-5 text-[#9E9386] hover:text-[#C86D51]" />
+                        <Circle className="w-5 h-5 text-faint hover:text-accent" />
                       )}
                     </button>
                     <div>
                       <p
                         className={`text-sm font-semibold ${
                           item.completed
-                            ? "line-through text-[#9E9386]"
-                            : "text-[#231F1D]"
+                            ? "line-through text-faint"
+                            : "text-ink"
                         }`}
                       >
                         {item.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
-                        <span className="px-3 py-1 rounded-full bg-[#F3EDE2] text-[#423B36] font-medium">
+                        <span className="px-3 py-1 rounded-full bg-wash text-ink font-medium">
                           {item.assignee}
                         </span>
                         {item.dueDate && (
-                          <span className="px-3 py-1 rounded-full bg-[#FAF6EE] text-[#6E655A]">
+                          <span className="px-3 py-1 rounded-full bg-paper text-muted">
                             Срок: {item.dueDate}
                           </span>
                         )}
                         <button
                           onClick={() => {
-                            setSelectedMeetingId(item.meetingId);
-                            setNavSection("meetings");
+                            navigate("meetings", () =>
+                              setSelectedMeetingId(item.meetingId)
+                            );
                           }}
-                          className="inline-flex items-center gap-1 text-[#C86D51] hover:underline font-medium cursor-pointer ml-1"
+                          className="inline-flex items-center gap-1 text-accent hover:underline font-medium cursor-pointer ml-1"
                         >
                           {item.meetingTitle}
                           <ArrowUpRight className="w-3.5 h-3.5" />
@@ -623,10 +567,10 @@ export default function HomePage() {
         {navSection === "calendar" && (
           <div className="flex-1 overflow-y-auto p-7 space-y-6">
             <div>
-              <h1 className="text-xl font-semibold text-[#231F1D]">
+              <h1 className="text-xl font-semibold text-ink">
                 Расписание предстоящих встреч
               </h1>
-              <p className="text-xs text-[#6E655A] mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 Автоматическое подключение к запланированным звонкам Google
                 Meet, Zoom и Teams
               </p>
@@ -634,25 +578,25 @@ export default function HomePage() {
 
             <form
               onSubmit={handleAddCalendarEvent}
-              className="max-w-4xl p-3 rounded-full bg-[#FDFBF7] border border-[#E6DFD3] flex flex-wrap items-center gap-2.5"
+              className="max-w-4xl p-3 rounded-full bg-paper border border-line flex flex-wrap items-center gap-2.5"
             >
               <input
                 type="text"
                 placeholder="Название предстоящей встречи..."
                 value={calTitle}
                 onChange={(e) => setCalTitle(e.target.value)}
-                className="flex-1 min-w-[200px] px-5 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="flex-1 min-w-[200px] px-5 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
               />
               <input
                 type="url"
                 placeholder="Ссылка на Meet / Zoom / Teams..."
                 value={calUrl}
                 onChange={(e) => setCalUrl(e.target.value)}
-                className="flex-1 min-w-[220px] px-5 py-2.5 rounded-full text-xs bg-[#F6F1E7] border border-[#E2D9C8] focus:outline-none focus:border-[#C86D51]"
+                className="flex-1 min-w-[220px] px-5 py-2.5 rounded-full text-xs bg-wash border border-line-strong focus:outline-none focus:border-ink"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-medium bg-[#C86D51] text-white hover:bg-[#B45C40] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-medium bg-ink-strong text-white hover:bg-black transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Добавить в расписание
@@ -663,12 +607,12 @@ export default function HomePage() {
               {calendarEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-6 rounded-[30px] bg-[#FDFBF7] border border-[#E6DFD3] flex flex-wrap items-center justify-between gap-4"
+                  className="p-6 rounded-lg bg-paper border border-line flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2.5">
                       <PlatformBadge platform={ev.platform} />
-                      <span className="text-xs text-[#7A7065] flex items-center gap-1">
+                      <span className="text-xs text-faint flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         {new Date(ev.startTime).toLocaleString("ru-RU", {
                           day: "numeric",
@@ -678,28 +622,28 @@ export default function HomePage() {
                         })}
                       </span>
                     </div>
-                    <h3 className="text-base font-semibold text-[#231F1D]">
+                    <h3 className="text-base font-semibold text-ink">
                       {ev.title}
                     </h3>
-                    <p className="text-xs text-[#6E655A]">
+                    <p className="text-xs text-muted">
                       Участники: {ev.participants.join(", ")}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs font-medium text-[#423B36] cursor-pointer px-3.5 py-2 rounded-full bg-[#F3EDE2]">
+                    <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer px-3.5 py-2 rounded-full bg-wash">
                       <input
                         type="checkbox"
                         checked={ev.autoJoinBot}
                         onChange={() => handleToggleCalendarAutoJoin(ev.id)}
-                        className="accent-[#C86D51] w-4 h-4"
+                        className="accent-accent w-4 h-4"
                       />
                       Авто-вход
                     </label>
 
                     <button
                       onClick={() => handleDispatchFromCalendar(ev)}
-                      className="px-5 py-2 rounded-full text-xs font-medium bg-[#231F1D] text-white hover:bg-[#C86D51] transition cursor-pointer"
+                      className="px-5 py-2 rounded-full text-xs font-medium bg-ink text-white hover:bg-ink-strong transition cursor-pointer"
                     >
                       Подключить сейчас
                     </button>
