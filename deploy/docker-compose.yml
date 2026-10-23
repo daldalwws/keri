@@ -1,0 +1,133 @@
+# Keri + self-hosted Attendee on one ARM VM (Oracle Always Free A1: 2 OCPU / 12 GB).
+# Start: ./update.sh   (clones the pinned Attendee version, builds, runs)
+# UIs are bound to 127.0.0.1 only — open them through an SSH tunnel (see README.md).
+
+x-attendee: &attendee
+  build:
+    context: ./attendee-src
+    dockerfile: ../attendee.arm64.Dockerfile
+  image: keri/attendee-arm64:local
+  env_file: .env
+  environment: &attendee-env
+    DJANGO_SETTINGS_MODULE: attendee.settings.production
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: attendee
+    POSTGRES_USER: attendee
+    POSTGRES_SSL_REQUIRE: "false"
+    REDIS_URL: redis://redis:6379/5
+    DJANGO_SSL_REQUIRE: "false"
+    DISABLE_EMAIL: "true" # email confirmation link is printed to `docker compose logs attendee-app`
+    SITE_DOMAIN: localhost:8000
+    REQUIRE_HTTPS_WEBHOOKS: "false"
+    STORAGE_PROTOCOL: s3
+    AWS_ENDPOINT_URL: http://rustfs:9000
+    AWS_RECORDING_STORAGE_BUCKET_NAME: attendee-recordings
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+    AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  restart: unless-stopped
+  depends_on: [postgres, redis, rustfs]
+
+services:
+  attendee-app:
+    <<: *attendee
+    entrypoint: []
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn attendee.wsgi --bind 0.0.0.0:8000 --workers 2 --timeout 120"
+    ports: ["127.0.0.1:8000:8000"]
+
+  attendee-worker:
+    <<: *attendee
+    environment:
+      <<: *attendee-env
+      ENABLE_CHROME_SANDBOX: "false"
+    # Bots run inside this worker. ponytail: concurrency 1 = one meeting at a time; 2 OCPU can't encode more
+    command: celery -A attendee worker -l INFO --concurrency 1
+    shm_size: 2gb
+
+  attendee-scheduler:
+    <<: *attendee
+    entrypoint: []
+    command: python manage.py run_scheduler
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: attendee
+      POSTGRES_USER: attendee
+      POSTGRES_HOST_AUTH_METHOD: trust # internal network only, no published port
+    volumes: [postgres:/var/lib/postgresql/data]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  # S3-compatible storage for Attendee recordings (MinIO images are no longer published)
+  rustfs:
+    image: rustfs/rustfs:1.0.3
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes: [rustfs:/data]
+    restart: unless-stopped
+
+  # One-shot: create the recordings bucket (reuses boto3 from the Attendee image)
+  bucket-init:
+    <<: *attendee
+    restart: "no"
+    entrypoint: []
+    command:
+      - python
+      - -c
+      - |
+        import time, boto3
+        s3 = boto3.client("s3", endpoint_url="http://rustfs:9000")
+        for _ in range(30):
+            try:
+                if "attendee-recordings" not in [b["Name"] for b in s3.list_buckets()["Buckets"]]:
+                    s3.create_bucket(Bucket="attendee-recordings")
+                print("bucket ok")
+                break
+            except Exception as e:
+                print("waiting for rustfs:", e)
+                time.sleep(2)
+        else:
+            raise SystemExit("rustfs not reachable")
+
+  # Local Telegram Bot API: uploads up to 2 GB instead of 50 MB
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:10.3
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH}
+      TELEGRAM_LOCAL: "1"
+    volumes: [tg-data:/var/lib/telegram-bot-api]
+    restart: unless-stopped
+
+  keri:
+    build:
+      context: ..
+      dockerfile: deploy/keri.Dockerfile
+    env_file: .env
+    environment:
+      ATTENDEE_API_URL: http://attendee-app:8000
+      TELEGRAM_API_BASE: http://telegram-bot-api:8081
+      # Same path as inside telegram-bot-api: Keri drops recordings here and sends file:// paths
+      TELEGRAM_SHARED_DIR: /var/lib/telegram-bot-api/keri-uploads
+    volumes:
+      - keri-data:/app/data
+      - tg-data:/var/lib/telegram-bot-api
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [attendee-app, telegram-bot-api]
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  rustfs:
+  tg-data:
+  keri-data:
