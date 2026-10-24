@@ -169,6 +169,47 @@ async function attendeeJson<T>(
   return res.json();
 }
 
+// Groq Whisper через OpenAI-провайдер Attendee; должна совпадать с OPENAI_MODEL_NAME в deploy/docker-compose.yml
+const GROQ_MODEL = "whisper-large-v3-turbo";
+
+/**
+ * Deepgram — основной (имена спикеров, точность), Groq — бесплатная замена,
+ * когда кредит Deepgram кончился или в настройках выбран Groq.
+ */
+export function chooseTranscription(
+  settings: Pick<AppSettings, "sttProvider" | "groqApiKey">,
+  deepgramIsExhausted: boolean
+) {
+  const groq =
+    settings.sttProvider === "groq_whisper" ||
+    (deepgramIsExhausted && Boolean(settings.groqApiKey));
+  return groq
+    ? { openai: { model: GROQ_MODEL } }
+    : { deepgram: { language: "multi" } };
+}
+
+/** true, если на балансе Deepgram меньше $0.5. Любая ошибка проверки — считаем, что кредит есть. */
+async function deepgramExhausted(apiKey: string): Promise<boolean> {
+  // ponytail: без ключа в Keri проверить нечего — Attendee ходит в Deepgram со своим ключом
+  if (!apiKey) return false;
+  try {
+    const headers = { Authorization: `Token ${apiKey.trim()}` };
+    const projectsRes = await fetch("https://api.deepgram.com/v1/projects", { headers });
+    if (!projectsRes.ok) return false;
+    const projectId = (await projectsRes.json()).projects?.[0]?.project_id;
+    if (!projectId) return false;
+    const balRes = await fetch(
+      `https://api.deepgram.com/v1/projects/${projectId}/balances`,
+      { headers }
+    );
+    if (!balRes.ok) return false; // у ключа нет прав на биллинг
+    const balances: { amount?: number }[] = (await balRes.json()).balances || [];
+    return balances.reduce((sum, b) => sum + (b.amount || 0), 0) < 0.5;
+  } catch {
+    return false;
+  }
+}
+
 export async function dispatchMeetingBot(
   meetingUrl: string,
   botName: string,
@@ -182,7 +223,10 @@ export async function dispatchMeetingBot(
       bot_name: botName || settings.botName || "Keri Notetaker",
       // ponytail: 720p — 1080p не тянет 2 OCPU бесплатной ARM-VM в реальном времени
       recording_settings: { format: "mp4", view: "speaker_view", resolution: "720p" },
-      transcription_settings: { deepgram: { language: "multi" } },
+      transcription_settings: chooseTranscription(
+        settings,
+        await deepgramExhausted(settings.deepgramApiKey)
+      ),
       // Нативный Zoom SDK есть только под x86; web SDK работает на ARM. Нужен OBF-токен (см. deploy/README.md)
       zoom_settings: { sdk: "web" },
     }),

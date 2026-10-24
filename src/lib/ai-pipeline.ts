@@ -147,7 +147,7 @@ export async function transcribeMedia(
   settings: AppSettings
 ): Promise<TranscriptionResult> {
   // Вариант А: Deepgram API (Nova-2 + Speaker Diarization)
-  if (settings.deepgramApiKey) {
+  if (settings.deepgramApiKey && settings.sttProvider !== "groq_whisper") {
     try {
       const params = new URLSearchParams({
         model: "nova-2",
@@ -236,14 +236,10 @@ export async function transcribeMedia(
     }
   }
 
-  // Вариант Б: Groq Whisper или OpenAI Whisper
-  const whisperKey =
-    settings.sttProvider === "groq_whisper" && settings.groqApiKey
-      ? settings.groqApiKey
-      : settings.openaiApiKey;
-  const isGroq = Boolean(
-    settings.sttProvider === "groq_whisper" && settings.groqApiKey
-  );
+  // Вариант Б: Groq Whisper (бесплатный запасной вариант, если Deepgram не ответил) или OpenAI Whisper
+  const isGroq =
+    Boolean(settings.groqApiKey) && settings.sttProvider !== "openai_whisper";
+  const whisperKey = isGroq ? settings.groqApiKey : settings.openaiApiKey;
 
   if (whisperKey && options.buffer) {
     try {

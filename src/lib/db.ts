@@ -45,7 +45,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   attendeeApiKey: process.env.ATTENDEE_API_KEY || "",
   autoJoinCalendarMeetings: true,
 
-  sttProvider: "deepgram",
+  sttProvider:
+    (process.env.STT_PROVIDER as AppSettings["sttProvider"]) || "deepgram",
   deepgramApiKey: process.env.DEEPGRAM_API_KEY || "",
   llmProvider: "gemini",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
@@ -314,7 +315,13 @@ function ensureDb(): DatabaseSchema {
     return {
       meetings,
       calendarEvents: parsed.calendarEvents || INITIAL_CALENDAR,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+      // Пустые строки из db.json не перекрывают ключи, добавленные в .env позже первого запуска
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...Object.fromEntries(
+          Object.entries(parsed.settings || {}).filter(([, v]) => v !== "")
+        ),
+      } as AppSettings,
     };
   } catch {
     return {

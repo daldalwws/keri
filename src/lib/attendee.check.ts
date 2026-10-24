@@ -1,7 +1,7 @@
 // Self-check for the Attendee → Keri mapping. Run: npm run check
 import assert from "assert";
 import { mapAttendeeTranscript } from "./ai-pipeline";
-import { mapAttendeeState } from "./bot-service";
+import { chooseTranscription, mapAttendeeState } from "./bot-service";
 
 const start = 1_733_114_771_000;
 const utt = (name: string, uuid: string, offsetMs: number, durMs: number, text: string) => ({
@@ -47,5 +47,12 @@ assert.strictEqual(mapAttendeeState("ended", "in_progress"), "processing");
 assert.strictEqual(mapAttendeeState("ended", "complete"), "done");
 assert.strictEqual(mapAttendeeState("ended", "failed"), "done");
 assert.strictEqual(mapAttendeeState("fatal_error"), "failed");
+
+const dg = { deepgram: { language: "multi" } };
+const groq = { openai: { model: "whisper-large-v3-turbo" } };
+assert.deepStrictEqual(chooseTranscription({ sttProvider: "deepgram", groqApiKey: "g" }, false), dg);
+assert.deepStrictEqual(chooseTranscription({ sttProvider: "deepgram", groqApiKey: "g" }, true), groq);
+assert.deepStrictEqual(chooseTranscription({ sttProvider: "deepgram", groqApiKey: "" }, true), dg);
+assert.deepStrictEqual(chooseTranscription({ sttProvider: "groq_whisper", groqApiKey: "" }, false), groq);
 
 console.log("attendee.check: OK");

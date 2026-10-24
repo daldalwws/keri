@@ -9,8 +9,9 @@
 | `rustfs` + `bucket-init` | S3-хранилище для записей внутри VM (MinIO больше не публикует образы) |
 | `telegram-bot-api` | локальный Bot API: видео в Telegram до **2 ГБ** вместо 50 МБ |
 | `keri` | наше приложение: Telegram-бот, конспект, задачи, отправка в канал |
+| `cloudflared` (по желанию) | Cloudflare Tunnel: веб-интерфейс Keri из любого места, без открытых портов |
 
-Наружу ничего не открыто: веб-интерфейсы Keri (`:3000`) и Attendee (`:8000`) слушают только `127.0.0.1`, заходить через SSH-туннель. Авторизации в Keri нет, поэтому не открывайте `:3000` в интернет.
+Наружу ничего не открыто: веб-интерфейсы Keri (`:3000`) и Attendee (`:8000`) слушают только `127.0.0.1`. Заходить через SSH-туннель или, для Keri, через Cloudflare Tunnel с входом по почте (раздел 5). Авторизации в Keri нет, поэтому не открывайте `:3000` в интернет напрямую.
 
 ## 1. VM в Oracle Cloud
 
@@ -29,7 +30,10 @@ ssh ubuntu@<IP>
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker ubuntu && exit   # перелогиньтесь, чтобы группа применилась
 ssh ubuntu@<IP>
-git clone <URL вашего репозитория Keri> keri && cd keri/deploy
+# Репозиторий приватный: дайте VM ключ только на чтение (deploy key)
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
+#   → github.com/daldalwws/keri → Settings → Deploy keys → Add deploy key (без write access)
+git clone git@github.com:daldalwws/keri.git keri && cd keri/deploy
 cp .env.example .env
 ./update.sh keys >> .env   # секреты Attendee
 nano .env                  # S3_ACCESS_KEY/S3_SECRET_KEY: любые случайные строки
@@ -59,9 +63,33 @@ ssh -L 8000:localhost:8000 -L 3000:localhost:3000 ubuntu@<IP>
 ```
 
 1. <http://localhost:8000> → Sign up. Ссылка подтверждения почты появится в логах: `docker compose logs attendee-app | grep -i confirm`.
-2. В Attendee: **Settings → Credentials → Deepgram** — ваш ключ Deepgram (по нему идёт транскрибация с реальными именами спикеров).
-3. **API Keys → Create** → впишите в `.env` как `ATTENDEE_API_KEY`, затем `./update.sh`.
+2. В Attendee: **Settings → Credentials → Deepgram** — ваш ключ Deepgram (по нему идёт транскрибация с реальными именами спикеров). Там же **Credentials → OpenAI** — ключ Groq (<https://console.groq.com/keys>): это бесплатная запасная транскрибация, см. «Транскрибация».
+3. **API Keys → Create** → впишите в `.env` как `ATTENDEE_API_KEY`, затем `./update.sh`. Ключи, добавленные в `.env` позже, подхватываются после перезапуска; если ключ уже задан в веб-интерфейсе Keri, действует он.
 4. Пришлите боту в Telegram ссылку на Meet/Teams и примите бота из зала ожидания. После встречи (или по кнопке «Завершить») в канал придут видео, транскрипт с именами, конспект и задачи.
+
+## 5. Доступ из любого места (Cloudflare Tunnel, бесплатно)
+
+Туннель — исходящее соединение с VM в Cloudflare, поэтому порты на VM открывать не нужно. Cloudflare бесплатный, но нужен свой домен, подключённый к нему (обычно около $10 в год). Без домена бесплатно остаются SSH-туннель или [Tailscale](https://tailscale.com) для личного доступа с ноутбука и телефона.
+
+1. <https://one.dash.cloudflare.com> → **Networks → Tunnels → Create a tunnel** → Cloudflared. Скопируйте токен из команды установки (длинная строка после `--token`).
+2. В туннеле **Public Hostname**: `keri.ваш-домен` → Service `HTTP`, URL `keri:3000`.
+3. **Обязательно** закройте вход: **Access → Applications → Add → Self-hosted**, домен `keri.ваш-домен`, политика Allow → Emails → ваша почта. Бесплатно до 50 пользователей, вход по одноразовому коду на почту. Без этого шага любой, кто узнает адрес, увидит все встречи.
+4. В `.env`:
+   ```
+   COMPOSE_PROFILES=tunnel
+   CLOUDFLARE_TUNNEL_TOKEN=<токен>
+   ```
+   и `./update.sh`.
+
+Attendee через туннель не публикуется: в нём открыта регистрация, а нужен он только при первой настройке — заходите по SSH-туннелю.
+
+## Транскрибация
+
+- Встречи транскрибирует Attendee, по отдельному аудио каждого участника, поэтому имена спикеров настоящие с любым провайдером.
+- **Deepgram** — основной: $200 бесплатного кредита один раз.
+- **Groq Whisper** — запасной и бесплатный: около 8 часов звука в сутки, до 20 запросов в минуту. Attendee повторяет запрос до 5 раз с паузами, но на длинной встрече с частой сменой говорящих часть реплик может не распознаться.
+- Переключение автоматическое: перед каждой встречей Keri проверяет баланс Deepgram по `DEEPGRAM_API_KEY` из `.env`. Если осталось меньше $0.5 и задан `GROQ_API_KEY`, бот пойдёт с Groq. Если ключ Deepgram не даёт читать баланс (нет прав на биллинг), Keri считает, что кредит есть. Чтобы всегда работать через Groq, поставьте `STT_PROVIDER=groq_whisper`.
+- Файлы, присланные боту напрямую, Keri транскрибирует сам: сначала Deepgram, при ошибке Groq. На бесплатном Groq файл до 25 МБ, поэтому длинные видео лучше присылать, пока есть кредит Deepgram.
 
 ## Zoom
 
